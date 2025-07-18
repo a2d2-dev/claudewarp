@@ -53,6 +53,11 @@
             z-index: 1000;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
             transition: all 0.3s ease;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
         }
 
         .floating-toolbar:hover {
@@ -66,14 +71,21 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
             border-radius: 6px;
             color: #d4d4d4;
-            padding: 8px 12px;
+            padding: 12px 16px;
             cursor: pointer;
-            font-size: 12px;
+            font-size: 14px;
             font-family: inherit;
             transition: all 0.2s ease;
             display: flex;
             align-items: center;
             gap: 4px;
+            min-height: 44px;
+            min-width: 44px;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
         }
 
         .toolbar-button:hover {
@@ -84,6 +96,18 @@
 
         .toolbar-button:active {
             transform: scale(0.95);
+            background: rgba(14, 99, 156, 0.5);
+        }
+
+        /* 触摸设备优化 */
+        @media (hover: none) and (pointer: coarse) {
+            .toolbar-button:hover {
+                transform: none;
+            }
+            .toolbar-button:active {
+                background: rgba(14, 99, 156, 0.5);
+                transform: scale(0.98);
+            }
         }
 
         .toolbar-button.active {
@@ -175,7 +199,7 @@
         }
 
         .dialog-button {
-            padding: 8px 16px;
+            padding: 12px 20px;
             border: 1px solid #555;
             border-radius: 6px;
             background: transparent;
@@ -183,6 +207,12 @@
             font-family: inherit;
             cursor: pointer;
             transition: all 0.2s ease;
+            min-height: 44px;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
         }
 
         .dialog-button:hover {
@@ -222,12 +252,20 @@
         }
 
         .command-item {
-            padding: 8px 12px;
+            padding: 12px 16px;
             border-radius: 4px;
             cursor: pointer;
             transition: all 0.2s ease;
-            font-size: 12px;
+            font-size: 14px;
             color: #d4d4d4;
+            min-height: 44px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .command-item:hover {
@@ -254,19 +292,25 @@
 
         .mode-button {
             flex: 1;
-            padding: 8px 12px;
+            padding: 12px 16px;
             border: 1px solid #555;
             border-radius: 6px;
             background: transparent;
             color: #d4d4d4;
             font-family: inherit;
-            font-size: 12px;
+            font-size: 14px;
             cursor: pointer;
             transition: all 0.2s ease;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 4px;
+            min-height: 44px;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
         }
 
         .mode-button:hover {
@@ -364,25 +408,56 @@
 
     <!-- Claude命令选择器 -->
     <div class="command-selector" id="commandSelector">
-        <div class="command-item" data-command="help">
-            <div class="command-name">help</div>
-            <div class="command-desc">显示帮助信息</div>
+        <!-- 基础命令 -->
+        <div class="command-item" data-command="/help">
+            <div class="command-name">/help</div>
+            <div class="command-desc">显示Claude帮助信息</div>
         </div>
+        <div class="command-item" data-command="/reset">
+            <div class="command-name">/reset</div>
+            <div class="command-desc">重置对话上下文</div>
+        </div>
+        <div class="command-item" data-command="/clear">
+            <div class="command-name">/clear</div>
+            <div class="command-desc">清除当前屏幕</div>
+        </div>
+        
+        <!-- 开发相关命令 -->
+        <div class="command-item" data-command="/code">
+            <div class="command-name">/code</div>
+            <div class="command-desc">进入代码模式</div>
+        </div>
+        <div class="command-item" data-command="/debug">
+            <div class="command-name">/debug</div>
+            <div class="command-desc">开启调试模式</div>
+        </div>
+        <div class="command-item" data-command="/plan">
+            <div class="command-name">/plan</div>
+            <div class="command-desc">进入规划模式</div>
+        </div>
+        
+        <!-- 文件操作 -->
+        <div class="command-item" data-command="/read">
+            <div class="command-name">/read</div>
+            <div class="command-desc">读取文件内容</div>
+        </div>
+        <div class="command-item" data-command="/write">
+            <div class="command-name">/write</div>
+            <div class="command-desc">写入文件</div>
+        </div>
+        <div class="command-item" data-command="/edit">
+            <div class="command-name">/edit</div>
+            <div class="command-desc">编辑现有文件</div>
+        </div>
+        
+        <!-- 系统控制 -->
         <div class="command-item" data-command="exit">
             <div class="command-name">exit</div>
-            <div class="command-desc">退出当前会话</div>
+            <div class="command-desc">退出Claude会话</div>
         </div>
-        <div class="command-item" data-command="clear">
-            <div class="command-name">clear</div>
-            <div class="command-desc">清除屏幕内容</div>
-        </div>
-        <div class="command-item" data-command="history">
-            <div class="command-name">history</div>
-            <div class="command-desc">显示命令历史</div>
-        </div>
-        <div class="command-item" data-command="status">
-            <div class="command-name">status</div>
-            <div class="command-desc">显示当前状态</div>
+        <div class="command-item" data-command="Ctrl+C">
+            <div class="command-name">Ctrl+C</div>
+            <div class="command-desc">中断当前操作</div>
         </div>
     </div>
 
@@ -517,32 +592,40 @@
             sendInput(content, false);
         }
 
-        // 事件监听器
-        inputBtn.addEventListener('click', () => {
+        // 事件监听器 - 添加触摸支持
+        function addTouchSupport(element, callback) {
+            element.addEventListener('click', callback);
+            element.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                callback(e);
+            });
+        }
+
+        addTouchSupport(inputBtn, () => {
             inputModal.classList.add('show');
-            inputField.focus();
+            setTimeout(() => inputField.focus(), 100);
         });
 
-        commandBtn.addEventListener('click', () => {
+        addTouchSupport(commandBtn, () => {
             commandSelector.classList.toggle('show');
         });
 
-        clearBtn.addEventListener('click', () => {
+        addTouchSupport(clearBtn, () => {
             term.clear();
         });
 
-        settingsBtn.addEventListener('click', () => {
+        addTouchSupport(settingsBtn, () => {
             // TODO: 实现设置界面
             console.log('Settings clicked');
         });
 
-        // 输入弹窗控制
-        cancelBtn.addEventListener('click', () => {
+        // 输入弹窗控制 - 添加触摸支持
+        addTouchSupport(cancelBtn, () => {
             inputModal.classList.remove('show');
             inputField.value = '';
         });
 
-        sendBtn.addEventListener('click', () => {
+        addTouchSupport(sendBtn, () => {
             const content = inputField.value;
             if (content.trim()) {
                 if (currentMode === 'input') {
@@ -555,8 +638,8 @@
             }
         });
         
-        // 模式切换
-        inputModeBtn.addEventListener('click', () => {
+        // 模式切换 - 添加触摸支持
+        addTouchSupport(inputModeBtn, () => {
             currentMode = 'input';
             inputModeBtn.classList.add('active');
             selectModeBtn.classList.remove('active');
@@ -565,7 +648,7 @@
             inputField.placeholder = '输入要发送的内容...';
         });
         
-        selectModeBtn.addEventListener('click', () => {
+        addTouchSupport(selectModeBtn, () => {
             currentMode = 'select';
             selectModeBtn.classList.add('active');
             inputModeBtn.classList.remove('active');
@@ -591,12 +674,42 @@
             }
         });
 
-        // 命令选择
+        // 命令选择 - 添加触摸支持
         commandSelector.addEventListener('click', (e) => {
             const item = e.target.closest('.command-item');
             if (item) {
                 const command = item.dataset.command;
-                sendInput(command, true);
+                // 特殊处理某些命令
+                if (command === 'Ctrl+C') {
+                    // 发送Ctrl+C信号
+                    sendInput('\x03', false);
+                } else if (command.startsWith('/')) {
+                    // Claude斜杠命令，使用输入模式
+                    sendInputMode(command);
+                } else {
+                    // 普通命令，直接发送
+                    sendInput(command, true);
+                }
+                commandSelector.classList.remove('show');
+            }
+        });
+
+        commandSelector.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            const item = e.target.closest('.command-item');
+            if (item) {
+                const command = item.dataset.command;
+                // 特殊处理某些命令
+                if (command === 'Ctrl+C') {
+                    // 发送Ctrl+C信号
+                    sendInput('\x03', false);
+                } else if (command.startsWith('/')) {
+                    // Claude斜杠命令，使用输入模式
+                    sendInputMode(command);
+                } else {
+                    // 普通命令，直接发送
+                    sendInput(command, true);
+                }
                 commandSelector.classList.remove('show');
             }
         });
