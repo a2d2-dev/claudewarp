@@ -2,114 +2,387 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>ClaudeWarp - Terminal Hijacker</title>
+    <title>ClaudeWarp Console</title>
     <link rel="stylesheet" href="/static/css/xterm.css" />
     <style>
-        body {
-            font-family: 'Menlo', 'Courier New', monospace;
+        * {
             margin: 0;
-            padding: 20px;
-            background-color: #1e1e1e;
-            color: #d4d4d4;
-        }
-        .container {
-            max-width: 98vw;
-            margin: 0 auto;
-            padding: 0 10px;
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-        .info-box {
-            background-color: #2d2d30;
-            border: 1px solid #3e3e42;
-            border-radius: 5px;
-            padding: 15px;
-            margin-bottom: 20px;
-            border-left: 4px solid #0e639c;
-        }
-        #terminal-container {
-            width: 100%;
-            height: 70vh;
-            padding: 5px;
+            padding: 0;
             box-sizing: border-box;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            font-family: 'Menlo', 'DejaVu Sans Mono', Consolas, 'Lucida Console', monospace;
             background-color: #0c0c0c;
-            border: 1px solid #333;
-            border-radius: 5px;
+            color: #d4d4d4;
             overflow: hidden;
         }
+
+        /* 全屏终端容器 */
+        #terminal-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: #0c0c0c;
+            z-index: 1;
+        }
+
         #terminal {
             width: 100%;
             height: 100%;
+            padding: 10px;
         }
-        .input-section {
+
+        /* 悬浮按钮条 */
+        .floating-toolbar {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(45, 45, 48, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 8px;
             display: flex;
             align-items: center;
-            gap: 10px;
-            margin-top: 20px;
+            gap: 8px;
+            z-index: 1000;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
         }
-        .input-box {
-            flex: 1;
-            padding: 10px;
-            background-color: #3c3c3c;
+
+        .floating-toolbar:hover {
+            background: rgba(45, 45, 48, 0.98);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.4);
+        }
+
+        .toolbar-button {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: #d4d4d4;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            font-family: inherit;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .toolbar-button:hover {
+            background: rgba(14, 99, 156, 0.3);
+            border-color: #0e639c;
+            transform: scale(1.05);
+        }
+
+        .toolbar-button:active {
+            transform: scale(0.95);
+        }
+
+        .toolbar-button.active {
+            background: #0e639c;
+            border-color: #0e639c;
+            color: white;
+        }
+
+        /* 状态指示器 */
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #f14949;
+            transition: all 0.3s ease;
+        }
+
+        .status-indicator.connected {
+            background: #16825d;
+            box-shadow: 0 0 8px rgba(22, 130, 93, 0.5);
+        }
+
+        /* 输入弹窗 */
+        .input-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+        }
+
+        .input-modal.show {
+            display: flex;
+        }
+
+        .input-dialog {
+            background: #2d2d30;
+            border: 1px solid #3e3e42;
+            border-radius: 12px;
+            padding: 24px;
+            min-width: 500px;
+            max-width: 80vw;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            transform: scale(0.9);
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .input-modal.show .input-dialog {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        .input-dialog h3 {
+            margin-bottom: 16px;
+            color: #d4d4d4;
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 12px;
+            background: #1e1e1e;
             border: 1px solid #555;
-            border-radius: 3px;
+            border-radius: 6px;
             color: #d4d4d4;
             font-family: inherit;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s ease;
         }
-        .send-btn {
-            padding: 10px 20px;
-            background-color: #0e639c;
-            color: white;
-            border: none;
-            border-radius: 3px;
+
+        .input-field:focus {
+            border-color: #0e639c;
+        }
+
+        .input-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .dialog-button {
+            padding: 8px 16px;
+            border: 1px solid #555;
+            border-radius: 6px;
+            background: transparent;
+            color: #d4d4d4;
+            font-family: inherit;
             cursor: pointer;
+            transition: all 0.2s ease;
         }
-        .send-btn:hover {
-            background-color: #1177bb;
+
+        .dialog-button:hover {
+            background: rgba(255, 255, 255, 0.1);
         }
-        .input-options {
+
+        .dialog-button.primary {
+            background: #0e639c;
+            border-color: #0e639c;
+            color: white;
+        }
+
+        .dialog-button.primary:hover {
+            background: #1177bb;
+        }
+
+        /* Claude命令选择器 */
+        .command-selector {
+            position: fixed;
+            top: 70px;
+            right: 20px;
+            background: rgba(45, 45, 48, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 8px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 1000;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            min-width: 200px;
+        }
+
+        .command-selector.show {
+            display: flex;
+        }
+
+        .command-item {
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 12px;
+            color: #d4d4d4;
+        }
+
+        .command-item:hover {
+            background: rgba(14, 99, 156, 0.3);
+        }
+
+        .command-item .command-name {
+            font-weight: 500;
+            color: #0e639c;
+        }
+
+        .command-item .command-desc {
+            font-size: 11px;
+            color: #888;
+            margin-top: 2px;
+        }
+
+        /* 输入模式选择器 */
+        .input-mode-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .mode-button {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid #555;
+            border-radius: 6px;
+            background: transparent;
+            color: #d4d4d4;
+            font-family: inherit;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
             display: flex;
             align-items: center;
-            gap: 5px;
-            color: #aaa;
+            justify-content: center;
+            gap: 4px;
         }
-        .status {
-            text-align: center;
-            margin-bottom: 10px;
-            font-weight: bold;
+
+        .mode-button:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: #0e639c;
         }
-        .connected {
-            color: #16825d;
+
+        .mode-button.active {
+            background: #0e639c;
+            border-color: #0e639c;
+            color: white;
         }
-        .disconnected {
-            color: #f14949;
+
+        .mode-description {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 12px;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+            border-left: 3px solid #0e639c;
+        }
+
+        /* 隐藏滚动条但保持功能 */
+        .xterm-viewport {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        .xterm-viewport::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* 动画效果 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .floating-toolbar {
+            animation: fadeIn 0.5s ease;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>🔍 ClaudeWarp Terminal Hijacker</h1>
-            <div id="status" class="status disconnected">● 连接中...</div>
-        </div>
-        
-        <div class="info-box">
-            <strong>💡 终端劫持模式:</strong> 完全同步真实终端输出，支持所有ANSI转义序列和颜色
-        </div>
-        
-        <div id="terminal-container">
-            <div id="terminal"></div>
-        </div>
-        
-        <div class="input-section">
-            <input type="text" id="inputBox" class="input-box" placeholder="远程输入到Claude..." />
-            <button id="sendBtn" class="send-btn">发送</button>
-            <div class="input-options">
-                <input type="checkbox" id="newlineCheckbox" checked>
-                <label for="newlineCheckbox">追加回车</label>
+    <!-- 全屏终端 -->
+    <div id="terminal-container">
+        <div id="terminal"></div>
+    </div>
+
+    <!-- 悬浮工具栏 -->
+    <div class="floating-toolbar">
+        <div class="status-indicator" id="statusIndicator"></div>
+        <button class="toolbar-button" id="inputBtn" title="发送输入">
+            ⌨️ 输入
+        </button>
+        <button class="toolbar-button" id="commandBtn" title="Claude命令">
+            🤖 命令
+        </button>
+        <button class="toolbar-button" id="clearBtn" title="清屏">
+            🧹 清屏
+        </button>
+        <button class="toolbar-button" id="settingsBtn" title="设置">
+            ⚙️ 设置
+        </button>
+    </div>
+
+    <!-- 输入弹窗 -->
+    <div class="input-modal" id="inputModal">
+        <div class="input-dialog">
+            <h3 id="inputModalTitle">发送输入到 Claude</h3>
+            
+            <!-- 输入模式选择 -->
+            <div class="input-mode-selector">
+                <button class="mode-button active" id="inputModeBtn" data-mode="input">
+                    ⌨️ 输入模式
+                </button>
+                <button class="mode-button" id="selectModeBtn" data-mode="select">
+                    🎯 选择模式
+                </button>
             </div>
+            
+            <div class="mode-description" id="modeDescription">
+                输入内容后发送到终端，然后自动发送回车键确认
+            </div>
+            
+            <textarea class="input-field" id="inputField" placeholder="输入要发送的内容..." rows="3"></textarea>
+            
+            <div class="input-actions">
+                <button class="dialog-button" id="cancelBtn">取消</button>
+                <button class="dialog-button primary" id="sendBtn">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Claude命令选择器 -->
+    <div class="command-selector" id="commandSelector">
+        <div class="command-item" data-command="help">
+            <div class="command-name">help</div>
+            <div class="command-desc">显示帮助信息</div>
+        </div>
+        <div class="command-item" data-command="exit">
+            <div class="command-name">exit</div>
+            <div class="command-desc">退出当前会话</div>
+        </div>
+        <div class="command-item" data-command="clear">
+            <div class="command-name">clear</div>
+            <div class="command-desc">清除屏幕内容</div>
+        </div>
+        <div class="command-item" data-command="history">
+            <div class="command-name">history</div>
+            <div class="command-desc">显示命令历史</div>
+        </div>
+        <div class="command-item" data-command="status">
+            <div class="command-name">status</div>
+            <div class="command-desc">显示当前状态</div>
         </div>
     </div>
 
@@ -117,13 +390,7 @@
     <script src="/static/js/xterm-addon-fit.js"></script>
     <script src="/static/js/xterm-addon-canvas.js"></script>
     <script>
-        const terminalContainer = document.getElementById('terminal-container');
-        const terminalDiv = document.getElementById('terminal');
-        const inputBox = document.getElementById('inputBox');
-        const sendBtn = document.getElementById('sendBtn');
-        const newlineCheckbox = document.getElementById('newlineCheckbox');
-        const statusDiv = document.getElementById('status');
-        
+        // 初始化终端
         const term = new Terminal({
             cursorBlink: true,
             fontSize: 14,
@@ -133,160 +400,230 @@
                 foreground: '#d4d4d4',
                 cursor: '#d4d4d4',
             },
-            // 终端大小由后端控制，不在这里设置
             convertEol: true,
             allowProposedApi: true,
             allowTransparency: false,
             screenReaderMode: false,
             tabStopWidth: 4,
         });
-        
+
         const fitAddon = new FitAddon.FitAddon();
-        const canvasAddon = new CanvasAddon.CanvasAddon(); // Canvas渲染，性能更好
+        const canvasAddon = new CanvasAddon.CanvasAddon();
         
         term.loadAddon(fitAddon);
         term.loadAddon(canvasAddon);
-        term.open(terminalDiv);
-        
-        function fitTerminal() {
+        term.open(document.getElementById('terminal'));
+
+        // 自适应终端大小
+        function resizeTerminal() {
             try {
-                // 仅在终端大小未由后端设置时使用fit
-                // 让终端大小主要由后端控制
-                console.log('调整终端显示区域');
+                fitAddon.fit();
             } catch (e) {
-                console.error("Fit addon error:", e);
+                console.error("Terminal resize error:", e);
             }
         }
+
+        window.addEventListener('resize', resizeTerminal);
+        setTimeout(resizeTerminal, 100);
+
+        // DOM元素引用
+        const statusIndicator = document.getElementById('statusIndicator');
+        const inputBtn = document.getElementById('inputBtn');
+        const commandBtn = document.getElementById('commandBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const settingsBtn = document.getElementById('settingsBtn');
+        const inputModal = document.getElementById('inputModal');
+        const inputModalTitle = document.getElementById('inputModalTitle');
+        const inputField = document.getElementById('inputField');
+        const inputModeBtn = document.getElementById('inputModeBtn');
+        const selectModeBtn = document.getElementById('selectModeBtn');
+        const modeDescription = document.getElementById('modeDescription');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const sendBtn = document.getElementById('sendBtn');
+        const commandSelector = document.getElementById('commandSelector');
         
-        window.addEventListener('load', fitTerminal);
-        window.addEventListener('resize', fitTerminal);
-        
+        // 当前输入模式
+        let currentMode = 'input';
+
+        // WebSocket连接
         let ws;
-        
+        let isConnected = false;
+
         function connect() {
             ws = new WebSocket('ws://' + window.location.host + '/ws');
             
             ws.onopen = function() {
-                statusDiv.textContent = '● 终端劫持已连接';
-                statusDiv.className = 'status connected';
-                fitTerminal();
+                isConnected = true;
+                statusIndicator.classList.add('connected');
+                console.log('WebSocket connected');
             };
             
             ws.onmessage = function(event) {
                 const data = JSON.parse(event.data);
                 if (data.type === 'terminal_data' && typeof data.content === 'string') {
-                    // 使用原始ANSI序列模式
                     term.write(data.content);
                 } else if (data.type === 'terminal_size') {
-                    // 接收到终端大小信息，调整浏览器终端大小
                     console.log('设置终端大小:', data.cols, 'x', data.rows);
                     term.resize(data.cols, data.rows);
                 }
             };
             
             ws.onclose = function() {
-                statusDiv.textContent = '● 终端劫持连接断开';
-                statusDiv.className = 'status disconnected';
+                isConnected = false;
+                statusIndicator.classList.remove('connected');
+                console.log('WebSocket disconnected');
                 setTimeout(connect, 3000);
             };
             
             ws.onerror = function(error) {
-                console.error('WebSocket Error: ', error);
-                statusDiv.textContent = '● 终端劫持连接错误';
-                statusDiv.className = 'status disconnected';
+                console.error('WebSocket error:', error);
+                isConnected = false;
+                statusIndicator.classList.remove('connected');
             };
         }
-        
-        function sendInput() {
-            const input = inputBox.value; // Don't trim, to allow sending just spaces if needed
-            if (!input) return;
 
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                fetch('/api/input', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        input: input,
-                        add_newline: newlineCheckbox.checked
-                    })
-                });
-                inputBox.value = '';
-            }
+        // 发送输入
+        function sendInput(content, addNewline = true) {
+            if (!isConnected) return;
+
+            fetch('/api/input', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    input: content,
+                    add_newline: addNewline
+                })
+            });
         }
-        
-        sendBtn.addEventListener('click', sendInput);
-        inputBox.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                sendInput();
+
+        // 发送输入类内容（内容 + CR）
+        function sendInputMode(content) {
+            if (!isConnected || !content.trim()) return;
+            
+            // 先发送内容（不带回车）
+            sendInput(content, false);
+            
+            // 稍微延迟后发送回车键
+            setTimeout(() => {
+                sendInput('\r', false);
+            }, 50);
+        }
+
+        // 发送选择类内容（直接发送）
+        function sendSelectMode(content) {
+            if (!isConnected || !content.trim()) return;
+            
+            // 直接发送内容
+            sendInput(content, false);
+        }
+
+        // 事件监听器
+        inputBtn.addEventListener('click', () => {
+            inputModal.classList.add('show');
+            inputField.focus();
+        });
+
+        commandBtn.addEventListener('click', () => {
+            commandSelector.classList.toggle('show');
+        });
+
+        clearBtn.addEventListener('click', () => {
+            term.clear();
+        });
+
+        settingsBtn.addEventListener('click', () => {
+            // TODO: 实现设置界面
+            console.log('Settings clicked');
+        });
+
+        // 输入弹窗控制
+        cancelBtn.addEventListener('click', () => {
+            inputModal.classList.remove('show');
+            inputField.value = '';
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const content = inputField.value;
+            if (content.trim()) {
+                if (currentMode === 'input') {
+                    sendInputMode(content);
+                } else {
+                    sendSelectMode(content);
+                }
+                inputModal.classList.remove('show');
+                inputField.value = '';
             }
         });
         
-        connect();
+        // 模式切换
+        inputModeBtn.addEventListener('click', () => {
+            currentMode = 'input';
+            inputModeBtn.classList.add('active');
+            selectModeBtn.classList.remove('active');
+            inputModalTitle.textContent = '输入模式 - 发送到 Claude';
+            modeDescription.textContent = '输入内容后发送到终端，然后自动发送回车键确认';
+            inputField.placeholder = '输入要发送的内容...';
+        });
+        
+        selectModeBtn.addEventListener('click', () => {
+            currentMode = 'select';
+            selectModeBtn.classList.add('active');
+            inputModeBtn.classList.remove('active');
+            inputModalTitle.textContent = '选择模式 - 发送到 Claude';
+            modeDescription.textContent = '直接发送内容，不自动添加回车键';
+            inputField.placeholder = '输入要选择的内容...';
+        });
 
-        // 改进的屏幕状态渲染函数
-        function renderScreenState(screenState) {
-            try {
-                console.log('收到屏幕状态:', screenState);
-                
-                // 检查并调整终端大小
-                if (screenState.width && screenState.height) {
-                    const currentCols = term.cols;
-                    const currentRows = term.rows;
-                    
-                    if (currentCols !== screenState.width || currentRows !== screenState.height) {
-                        console.log(`调整终端大小: ${currentCols}x${currentRows} -> ${screenState.width}x${screenState.height}`);
-                        term.resize(screenState.width, screenState.height);
-                        
-                        // 重新适配容器大小
-                        setTimeout(() => {
-                            fitAddon.fit();
-                        }, 100);
-                    }
+        // 键盘快捷键
+        inputField.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                sendBtn.click();
+            } else if (e.key === 'Escape') {
+                cancelBtn.click();
+            } else if (e.key === 'Tab') {
+                // Tab键切换模式
+                e.preventDefault();
+                if (currentMode === 'input') {
+                    selectModeBtn.click();
+                } else {
+                    inputModeBtn.click();
                 }
-                
-                // 使用更好的渲染方式：不清空终端，而是逐行更新
-                if (screenState.lines && Array.isArray(screenState.lines)) {
-                    // 移动光标到开始位置
-                    term.write('\x1b[H');
-                    
-                    // 逐行渲染
-                    for (let row = 0; row < screenState.lines.length; row++) {
-                        const line = screenState.lines[row];
-                        if (Array.isArray(line)) {
-                            let lineText = '';
-                            for (let col = 0; col < line.length; col++) {
-                                const cell = line[col];
-                                if (cell && typeof cell.char === 'string') {
-                                    lineText += cell.char;
-                                } else if (cell && typeof cell.char === 'number') {
-                                    lineText += String.fromCharCode(cell.char);
-                                } else {
-                                    lineText += ' ';
-                                }
-                            }
-                            
-                            // 清除当前行并写入新内容
-                            term.write('\x1b[K');  // 清除行
-                            term.write(lineText);
-                            
-                            // 移动到下一行
-                            if (row < screenState.lines.length - 1) {
-                                term.write('\r\n');
-                            }
-                        }
-                    }
-                }
-                
-                // 设置光标位置
-                if (screenState.cursor) {
-                    const escapeSeq = `\x1b[${screenState.cursor.row + 1};${screenState.cursor.col + 1}H`;
-                    term.write(escapeSeq);
-                }
-                
-            } catch (error) {
-                console.error('渲染屏幕状态失败:', error);
             }
-        }
+        });
+
+        // 命令选择
+        commandSelector.addEventListener('click', (e) => {
+            const item = e.target.closest('.command-item');
+            if (item) {
+                const command = item.dataset.command;
+                sendInput(command, true);
+                commandSelector.classList.remove('show');
+            }
+        });
+
+        // 点击外部关闭弹窗
+        document.addEventListener('click', (e) => {
+            if (!commandBtn.contains(e.target) && !commandSelector.contains(e.target)) {
+                commandSelector.classList.remove('show');
+            }
+        });
+
+        inputModal.addEventListener('click', (e) => {
+            if (e.target === inputModal) {
+                cancelBtn.click();
+            }
+        });
+
+        // 全局快捷键
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'i' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                inputBtn.click();
+            }
+        });
+
+        // 启动连接
+        connect();
     </script>
 </body>
 </html>
