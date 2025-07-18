@@ -37,24 +37,54 @@ type WebInput struct {
 	AddNewline bool   `json:"add_newline"`
 }
 
+// ResizeInput 终端大小调整消息
+type ResizeInput struct {
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+}
+
+// ClientConnection 包装WebSocket连接和写锁
+type ClientConnection struct {
+	conn     *websocket.Conn
+	writeMux sync.Mutex
+}
+
+// WriteMessage 安全地写入消息
+func (c *ClientConnection) WriteMessage(messageType int, data []byte) error {
+	c.writeMux.Lock()
+	defer c.writeMux.Unlock()
+	return c.conn.WriteMessage(messageType, data)
+}
+
+// Close 关闭连接
+func (c *ClientConnection) Close() error {
+	return c.conn.Close()
+}
+
 // Server Web服务器结构体
 type Server struct {
-	messages      []Message                // 消息历史
-	clients       map[*websocket.Conn]bool // WebSocket客户端
-	clientsMux    sync.RWMutex             // 客户端锁
-	messagesMux   sync.RWMutex             // 消息锁
-	inputChan     chan WebInput            // Web输入通道
-	startupBuffer *bytes.Buffer            // 启动日志缓冲区
+	messages      []Message                  // 消息历史
+	clients       map[*ClientConnection]bool // WebSocket客户端
+	clientsMux    sync.RWMutex               // 客户端锁
+	messagesMux   sync.RWMutex               // 消息锁
+	inputChan     chan WebInput              // Web输入通道
+	startupBuffer *bytes.Buffer              // 启动日志缓冲区
+	onResize      func(cols, rows int)       // 终端大小变化回调
 }
 
 // NewServer 创建新的Web服务器实例
 func NewServer(inputChan chan WebInput, startupBuffer *bytes.Buffer) *Server {
 	return &Server{
 		messages:      make([]Message, 0),
-		clients:       make(map[*websocket.Conn]bool),
+		clients:       make(map[*ClientConnection]bool),
 		inputChan:     inputChan,
 		startupBuffer: startupBuffer,
 	}
+}
+
+// SetOnResize 设置终端大小变化回调
+func (s *Server) SetOnResize(callback func(cols, rows int)) {
+	s.onResize = callback
 }
 
 // Start 启动Web服务器
@@ -116,7 +146,14 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 		log.Printf("WebSocket升级失败: %v", err)
 		return
 	}
-	defer conn.Close()
+
+	// 创建客户端连接包装器
+	client := &ClientConnection{
+		conn:     conn,
+		writeMux: sync.Mutex{},
+	}
+
+	defer client.Close()
 
 	// 将启动日志发送给新连接的客户端
 	if s.startupBuffer != nil && s.startupBuffer.Len() > 0 {
@@ -125,18 +162,18 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 			"type":    "terminal_data",
 			"content": content,
 		})
-		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
+		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
 			log.Printf("发送启动日志给新客户端失败: %v", err)
 		}
 	}
 
 	s.clientsMux.Lock()
-	s.clients[conn] = true
+	s.clients[client] = true
 	s.clientsMux.Unlock()
 
 	defer func() {
 		s.clientsMux.Lock()
-		delete(s.clients, conn)
+		delete(s.clients, client)
 		s.clientsMux.Unlock()
 	}()
 
@@ -183,7 +220,11 @@ func (s *Server) handleInputAPI(wr http.ResponseWriter, r *http.Request) {
 // SendTerminalData 发送原始终端数据到Web界面
 func (s *Server) SendTerminalData(content string) {
 	s.clientsMux.RLock()
-	defer s.clientsMux.RUnlock()
+	clients := make([]*ClientConnection, 0, len(s.clients))
+	for client := range s.clients {
+		clients = append(clients, client)
+	}
+	s.clientsMux.RUnlock()
 
 	// 发送原始终端数据（包含ANSI转义序列）
 	data, _ := json.Marshal(map[string]interface{}{
@@ -191,10 +232,34 @@ func (s *Server) SendTerminalData(content string) {
 		"content": content,
 	})
 
+	for _, client := range clients {
+		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
+			// 如果发送失败，从客户端列表中移除
+			s.clientsMux.Lock()
+			delete(s.clients, client)
+			s.clientsMux.Unlock()
+			client.Close()
+		}
+	}
+}
+
+// SendTerminalSize 发送终端大小信息到Web界面
+func (s *Server) SendTerminalSize(cols, rows int) {
+	s.clientsMux.RLock()
+	defer s.clientsMux.RUnlock()
+
+	// 发送终端大小信息
+	data, _ := json.Marshal(map[string]interface{}{
+		"type": "terminal_size",
+		"cols": cols,
+		"rows": rows,
+	})
+
 	for client := range s.clients {
 		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
-			client.Close()
+			// 连接错误，清理客户端
 			delete(s.clients, client)
+			client.Close()
 		}
 	}
 }
@@ -219,13 +284,45 @@ func (s *Server) AddMessage(msgType, content string) {
 // BroadcastMessage 广播消息给所有客户端
 func (s *Server) BroadcastMessage(msg Message) {
 	s.clientsMux.RLock()
-	defer s.clientsMux.RUnlock()
+	clients := make([]*ClientConnection, 0, len(s.clients))
+	for client := range s.clients {
+		clients = append(clients, client)
+	}
+	s.clientsMux.RUnlock()
 
 	data, _ := json.Marshal(msg)
-	for client := range s.clients {
+	for _, client := range clients {
 		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
-			client.Close()
+			s.clientsMux.Lock()
 			delete(s.clients, client)
+			s.clientsMux.Unlock()
+			client.Close()
+		}
+	}
+}
+
+// SendScreenState 发送屏幕状态到Web界面
+func (s *Server) SendScreenState(state interface{}) {
+	s.clientsMux.RLock()
+	clients := make([]*ClientConnection, 0, len(s.clients))
+	for client := range s.clients {
+		clients = append(clients, client)
+	}
+	s.clientsMux.RUnlock()
+
+	// 发送屏幕状态数据
+	data, _ := json.Marshal(map[string]interface{}{
+		"type":    "screen_state",
+		"content": state,
+	})
+
+	for _, client := range clients {
+		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
+			// 如果发送失败，从客户端列表中移除
+			s.clientsMux.Lock()
+			delete(s.clients, client)
+			s.clientsMux.Unlock()
+			client.Close()
 		}
 	}
 }

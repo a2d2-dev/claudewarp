@@ -45,6 +45,16 @@ func main() {
 
 	// 创建Web服务器
 	warp.webServer = web.NewServer(warp.inputChan, &warp.startupBuffer)
+	
+	// 设置终端大小变化回调
+	warp.webServer.SetOnResize(func(cols, rows int) {
+		// 当浏览器要求调整大小时，暂不处理（因为我们要浏览器跟随终端）
+		// 这里可以添加日志记录
+	})
+
+	// 创建管道用于劫持输入输出
+	warp.outputReader, warp.outputWriter = io.Pipe()
+	warp.inputReader, warp.inputWriter = io.Pipe()
 
 	// 创建一个同时写入os.Stdout和启动缓冲区的writer
 	initialWriter := io.MultiWriter(os.Stdout, &warp.startupBuffer)
@@ -73,12 +83,12 @@ func main() {
 	}
 	fmt.Fprintln(initialWriter)
 
-	// 创建管道用于劫持输入输出
-	warp.outputReader, warp.outputWriter = io.Pipe()
-	warp.inputReader, warp.inputWriter = io.Pipe()
-
-	// 启动Claude子进程
+	// 启动Claude子进程（如果不存在则使用测试脚本）
 	claudeCmd := "claude"
+	if _, err := exec.LookPath("claude"); err != nil {
+		fmt.Fprintf(initialWriter, "⚠️  未找到claude命令，使用测试脚本\n")
+		claudeCmd = "bash test_simple.sh"
+	}
 	if err := warp.startClaude(claudeCmd); err != nil {
 		log.Fatalf("启动Claude失败: %v", err)
 	}
@@ -130,6 +140,7 @@ func printLogo(w io.Writer) {
 
 🔍 正在启动Claude会话劫持器...
 💡 控制台保持Claude原始体验，Web界面提供实时监控
+🆕 新架构：屏幕缓冲区同步，无鼠标事件干扰
 
 `
 	fmt.Fprint(w, logo)
@@ -173,8 +184,13 @@ func (w *ClaudeWarp) startClaude(cmdStr string) error {
 func (w *ClaudeWarp) setupPTYSize() {
 	// 继承当前终端的窗口大小
 	if err := pty.InheritSize(os.Stdin, w.ptmx); err != nil {
-		// 如果无法继承，设置一个默认大小
 		w.webServer.AddMessage("error", fmt.Sprintf("无法继承终端大小: %v", err))
+	}
+	
+	// 获取终端大小并发送给浏览器
+	if width, height, err := term.GetSize(int(os.Stdin.Fd())); err == nil {
+		w.webServer.SendTerminalSize(width, height)
+		w.webServer.AddMessage("output", fmt.Sprintf("📏 终端大小: %dx%d", width, height))
 	}
 }
 
@@ -187,6 +203,12 @@ func (w *ClaudeWarp) handleWindowResize() {
 		for range w.resizeChan {
 			if err := pty.InheritSize(os.Stdin, w.ptmx); err != nil {
 				w.webServer.AddMessage("error", fmt.Sprintf("调整窗口大小失败: %v", err))
+			} else {
+				// 发送新的终端大小给浏览器
+				if width, height, err := term.GetSize(int(os.Stdin.Fd())); err == nil {
+					w.webServer.SendTerminalSize(width, height)
+					w.webServer.AddMessage("output", fmt.Sprintf("📏 终端大小已调整: %dx%d", width, height))
+				}
 			}
 		}
 	}()
@@ -197,20 +219,30 @@ func (w *ClaudeWarp) handleWindowResize() {
 
 // hijackIO 劫持Claude的输入输出
 func (w *ClaudeWarp) hijackIO() {
-	// 设置终端原始模式 - 这是关键！
+	// 设置终端原始模式以确保完整功能
 	var err error
 	w.termState, err = term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
 		w.webServer.AddMessage("error", fmt.Sprintf("设置终端原始模式失败: %v", err))
 		return
 	}
+	w.webServer.AddMessage("output", "🔧 使用原始模式，但过滤鼠标事件")
 
-	// 输入代理：stdin -> PTY (完全透明) - 必须先启动
+	// 输入代理：stdin -> PTY，过滤鼠标事件
 	go func() {
-		buffer := make([]byte, 1)
+		defer func() {
+			if r := recover(); r != nil {
+				w.webServer.AddMessage("error", fmt.Sprintf("输入处理异常: %v", r))
+			}
+		}()
+
+		buffer := make([]byte, 1024)
 		for {
 			n, err := os.Stdin.Read(buffer)
 			if err != nil {
+				if err != io.EOF {
+					w.webServer.AddMessage("error", fmt.Sprintf("读取stdin失败: %v", err))
+				}
 				break
 			}
 
@@ -222,12 +254,21 @@ func (w *ClaudeWarp) hijackIO() {
 			}
 
 			// 正常转发给PTY
-			w.ptmx.Write(buffer[:n])
+			if _, err := w.ptmx.Write(buffer[:n]); err != nil {
+				w.webServer.AddMessage("error", fmt.Sprintf("写入PTY失败: %v", err))
+				break
+			}
 		}
 	}()
 
 	// Web输入处理（独立通道）
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				w.webServer.AddMessage("error", fmt.Sprintf("Web输入处理异常: %v", r))
+			}
+		}()
+
 		for webInput := range w.inputChan {
 			content := webInput.Content
 			if webInput.AddNewline {
@@ -246,7 +287,9 @@ func (w *ClaudeWarp) hijackIO() {
 	multiWriter := io.MultiWriter(os.Stdout, webWriter)
 
 	// 这个调用会阻塞，直到PTY关闭
-	io.Copy(multiWriter, w.ptmx)
+	if _, err := io.Copy(multiWriter, w.ptmx); err != nil {
+		w.webServer.AddMessage("error", fmt.Sprintf("PTY复制失败: %v", err))
+	}
 }
 
 // webWriter 实现io.Writer接口，用于Web界面监控
@@ -256,51 +299,20 @@ type webWriter struct {
 
 func (w *webWriter) Write(p []byte) (n int, err error) {
 	// 发送原始终端数据到Web界面（包含ANSI转义序列）
+	// xterm.js完全支持ANSI序列解析，无需过滤
 	if len(p) > 0 {
 		content := string(p)
-		// 过滤一些可能导致重复显示的 ANSI 序列
-		// 特别是光标相关的序列，它们在 Web 终端中可能不需要
-		if !isRedundantANSI(content) {
-			w.warp.webServer.SendTerminalData(content)
-		}
+		w.warp.webServer.SendTerminalData(content)
 	}
 	return len(p), nil
 }
 
-// isRedundantANSI 检查是否为可能导致重复显示的ANSI序列
-func isRedundantANSI(content string) bool {
-	// 过滤纯ANSI控制序列（不包含可见文本）
-	if len(content) == 0 {
-		return true
-	}
-
-	// 如果内容只包含ANSI转义序列，没有可见字符
-	if strings.HasPrefix(content, "\x1b[") && len(content) <= 20 {
-		// 过滤光标相关的控制序列
-		if strings.Contains(content, "\x1b[?25") || // 光标显示/隐藏
-			strings.Contains(content, "\x1b[0m") || // 重置样式
-			strings.Contains(content, "\x1b[K") || // 清除行
-			strings.Contains(content, "\x1b[H") || // 光标归位
-			strings.Contains(content, "\x1b[2J") { // 清屏
-			return true
-		}
-	}
-
-	// 如果只包含单个控制字符（如单纯的回车或换行）
-	if len(content) == 1 && (content[0] == '\r' || content[0] == '\n' || content[0] < 32) {
-		return true
-	}
-
-	return false
-}
 
 // cleanup 清理资源
 func (w *ClaudeWarp) cleanup() {
-	// 恢复终端状态 - 非常重要！
+	// 恢复终端原始模式
 	if w.termState != nil {
-		if err := term.Restore(int(os.Stdin.Fd()), w.termState); err != nil {
-			log.Printf("恢复终端状态失败: %v", err)
-		}
+		term.Restore(int(os.Stdin.Fd()), w.termState)
 		w.termState = nil
 	}
 
@@ -309,16 +321,6 @@ func (w *ClaudeWarp) cleanup() {
 		signal.Stop(w.resizeChan)
 		close(w.resizeChan)
 		w.resizeChan = nil
-	}
-
-	// 清理管道
-	if w.outputWriter != nil {
-		w.outputWriter.Close()
-		w.outputWriter = nil
-	}
-	if w.inputWriter != nil {
-		w.inputWriter.Close()
-		w.inputWriter = nil
 	}
 
 	// 关闭PTY

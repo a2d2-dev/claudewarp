@@ -125,7 +125,7 @@
         const statusDiv = document.getElementById('status');
         
         const term = new Terminal({
-            cursorBlink: false, // 禁用光标闪烁，减少不必要的更新
+            cursorBlink: true,
             fontSize: 14,
             fontFamily: 'Menlo, "DejaVu Sans Mono", Consolas, "Lucida Console", monospace',
             theme: {
@@ -133,14 +133,12 @@
                 foreground: '#d4d4d4',
                 cursor: '#d4d4d4',
             },
-            rows: 35,
-            convertEol: false,
-            allowProposedApi: true, // 启用实验性API以获得更好的性能
+            // 终端大小由后端控制，不在这里设置
+            convertEol: true,
+            allowProposedApi: true,
             allowTransparency: false,
             screenReaderMode: false,
-            smoothScrollDuration: 0, // 禁用平滑滚动，提高性能
-            fastScrollModifier: 'alt',
-            fastScrollSensitivity: 5,
+            tabStopWidth: 4,
         });
         
         const fitAddon = new FitAddon.FitAddon();
@@ -152,13 +150,9 @@
         
         function fitTerminal() {
             try {
-                // 强制设置更大的尺寸
-                fitAddon.fit();
-                // 确保终端占满容器
-                const dims = fitAddon.proposeDimensions();
-                if (dims) {
-                    term.resize(dims.cols, dims.rows);
-                }
+                // 仅在终端大小未由后端设置时使用fit
+                // 让终端大小主要由后端控制
+                console.log('调整终端显示区域');
             } catch (e) {
                 console.error("Fit addon error:", e);
             }
@@ -181,7 +175,12 @@
             ws.onmessage = function(event) {
                 const data = JSON.parse(event.data);
                 if (data.type === 'terminal_data' && typeof data.content === 'string') {
+                    // 使用原始ANSI序列模式
                     term.write(data.content);
+                } else if (data.type === 'terminal_size') {
+                    // 接收到终端大小信息，调整浏览器终端大小
+                    console.log('设置终端大小:', data.cols, 'x', data.rows);
+                    term.resize(data.cols, data.rows);
                 }
             };
             
@@ -223,6 +222,71 @@
         });
         
         connect();
+
+        // 改进的屏幕状态渲染函数
+        function renderScreenState(screenState) {
+            try {
+                console.log('收到屏幕状态:', screenState);
+                
+                // 检查并调整终端大小
+                if (screenState.width && screenState.height) {
+                    const currentCols = term.cols;
+                    const currentRows = term.rows;
+                    
+                    if (currentCols !== screenState.width || currentRows !== screenState.height) {
+                        console.log(`调整终端大小: ${currentCols}x${currentRows} -> ${screenState.width}x${screenState.height}`);
+                        term.resize(screenState.width, screenState.height);
+                        
+                        // 重新适配容器大小
+                        setTimeout(() => {
+                            fitAddon.fit();
+                        }, 100);
+                    }
+                }
+                
+                // 使用更好的渲染方式：不清空终端，而是逐行更新
+                if (screenState.lines && Array.isArray(screenState.lines)) {
+                    // 移动光标到开始位置
+                    term.write('\x1b[H');
+                    
+                    // 逐行渲染
+                    for (let row = 0; row < screenState.lines.length; row++) {
+                        const line = screenState.lines[row];
+                        if (Array.isArray(line)) {
+                            let lineText = '';
+                            for (let col = 0; col < line.length; col++) {
+                                const cell = line[col];
+                                if (cell && typeof cell.char === 'string') {
+                                    lineText += cell.char;
+                                } else if (cell && typeof cell.char === 'number') {
+                                    lineText += String.fromCharCode(cell.char);
+                                } else {
+                                    lineText += ' ';
+                                }
+                            }
+                            
+                            // 清除当前行并写入新内容
+                            term.write('\x1b[K');  // 清除行
+                            term.write(lineText);
+                            
+                            // 移动到下一行
+                            if (row < screenState.lines.length - 1) {
+                                term.write('\r\n');
+                            }
+                        }
+                    }
+                }
+                
+                // 设置光标位置
+                if (screenState.cursor) {
+                    const escapeSeq = `\x1b[${screenState.cursor.row + 1};${screenState.cursor.col + 1}H`;
+                    term.write(escapeSeq);
+                }
+                
+            } catch (error) {
+                console.error('渲染屏幕状态失败:', error);
+            }
+        }
     </script>
 </body>
 </html>
