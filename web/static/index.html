@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>ClaudeWarp - Terminal Hijacker</title>
+    <link rel="stylesheet" href="/static/css/xterm.css" />
+    <style>
+        body {
+            font-family: 'Menlo', 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+        }
+        .container {
+            max-width: 98vw;
+            margin: 0 auto;
+            padding: 0 10px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .info-box {
+            background-color: #2d2d30;
+            border: 1px solid #3e3e42;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-left: 4px solid #0e639c;
+        }
+        #terminal-container {
+            width: 100%;
+            height: 70vh;
+            padding: 5px;
+            box-sizing: border-box;
+            background-color: #0c0c0c;
+            border: 1px solid #333;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #terminal {
+            width: 100%;
+            height: 100%;
+        }
+        .input-section {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .input-box {
+            flex: 1;
+            padding: 10px;
+            background-color: #3c3c3c;
+            border: 1px solid #555;
+            border-radius: 3px;
+            color: #d4d4d4;
+            font-family: inherit;
+        }
+        .send-btn {
+            padding: 10px 20px;
+            background-color: #0e639c;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .send-btn:hover {
+            background-color: #1177bb;
+        }
+        .input-options {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            color: #aaa;
+        }
+        .status {
+            text-align: center;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        .connected {
+            color: #16825d;
+        }
+        .disconnected {
+            color: #f14949;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 ClaudeWarp Terminal Hijacker</h1>
+            <div id="status" class="status disconnected">● 连接中...</div>
+        </div>
+        
+        <div class="info-box">
+            <strong>💡 终端劫持模式:</strong> 完全同步真实终端输出，支持所有ANSI转义序列和颜色
+        </div>
+        
+        <div id="terminal-container">
+            <div id="terminal"></div>
+        </div>
+        
+        <div class="input-section">
+            <input type="text" id="inputBox" class="input-box" placeholder="远程输入到Claude..." />
+            <button id="sendBtn" class="send-btn">发送</button>
+            <div class="input-options">
+                <input type="checkbox" id="newlineCheckbox" checked>
+                <label for="newlineCheckbox">追加回车</label>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/xterm.js"></script>
+    <script src="/static/js/xterm-addon-fit.js"></script>
+    <script src="/static/js/xterm-addon-canvas.js"></script>
+    <script>
+        const terminalContainer = document.getElementById('terminal-container');
+        const terminalDiv = document.getElementById('terminal');
+        const inputBox = document.getElementById('inputBox');
+        const sendBtn = document.getElementById('sendBtn');
+        const newlineCheckbox = document.getElementById('newlineCheckbox');
+        const statusDiv = document.getElementById('status');
+        
+        const term = new Terminal({
+            cursorBlink: false, // 禁用光标闪烁，减少不必要的更新
+            fontSize: 14,
+            fontFamily: 'Menlo, "DejaVu Sans Mono", Consolas, "Lucida Console", monospace',
+            theme: {
+                background: '#0c0c0c',
+                foreground: '#d4d4d4',
+                cursor: '#d4d4d4',
+            },
+            rows: 35,
+            convertEol: false,
+            allowProposedApi: true, // 启用实验性API以获得更好的性能
+            allowTransparency: false,
+            screenReaderMode: false,
+            smoothScrollDuration: 0, // 禁用平滑滚动，提高性能
+            fastScrollModifier: 'alt',
+            fastScrollSensitivity: 5,
+        });
+        
+        const fitAddon = new FitAddon.FitAddon();
+        const canvasAddon = new CanvasAddon.CanvasAddon(); // Canvas渲染，性能更好
+        
+        term.loadAddon(fitAddon);
+        term.loadAddon(canvasAddon);
+        term.open(terminalDiv);
+        
+        function fitTerminal() {
+            try {
+                // 强制设置更大的尺寸
+                fitAddon.fit();
+                // 确保终端占满容器
+                const dims = fitAddon.proposeDimensions();
+                if (dims) {
+                    term.resize(dims.cols, dims.rows);
+                }
+            } catch (e) {
+                console.error("Fit addon error:", e);
+            }
+        }
+        
+        window.addEventListener('load', fitTerminal);
+        window.addEventListener('resize', fitTerminal);
+        
+        let ws;
+        
+        function connect() {
+            ws = new WebSocket('ws://' + window.location.host + '/ws');
+            
+            ws.onopen = function() {
+                statusDiv.textContent = '● 终端劫持已连接';
+                statusDiv.className = 'status connected';
+                fitTerminal();
+            };
+            
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                if (data.type === 'terminal_data' && typeof data.content === 'string') {
+                    term.write(data.content);
+                }
+            };
+            
+            ws.onclose = function() {
+                statusDiv.textContent = '● 终端劫持连接断开';
+                statusDiv.className = 'status disconnected';
+                setTimeout(connect, 3000);
+            };
+            
+            ws.onerror = function(error) {
+                console.error('WebSocket Error: ', error);
+                statusDiv.textContent = '● 终端劫持连接错误';
+                statusDiv.className = 'status disconnected';
+            };
+        }
+        
+        function sendInput() {
+            const input = inputBox.value; // Don't trim, to allow sending just spaces if needed
+            if (!input) return;
+
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                fetch('/api/input', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        input: input,
+                        add_newline: newlineCheckbox.checked
+                    })
+                });
+                inputBox.value = '';
+            }
+        }
+        
+        sendBtn.addEventListener('click', sendInput);
+        inputBox.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendInput();
+            }
+        });
+        
+        connect();
+    </script>
+</body>
+</html>
