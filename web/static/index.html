@@ -702,12 +702,12 @@
                 <button class="mode-button" id="selectModeBtn" data-mode="select">
                     🎯 选择模式
                 </button>
-            </div>
-            
+        </div>
+        
             <div class="mode-description" id="modeDescription">
                 输入内容后发送到终端，然后自动发送回车键确认
-            </div>
-            
+        </div>
+        
             <textarea class="input-field" id="inputField" placeholder="输入要发送的内容..." rows="3"></textarea>
             
             <div class="input-actions">
@@ -773,8 +773,8 @@
                     <div class="command-name">Ctrl+C</div>
                     <div class="command-desc">中断当前操作</div>
                 </div>
-            </div>
-            
+        </div>
+        
             <!-- 弹窗操作按钮 -->
             <div class="input-actions" style="margin-top: 20px;">
                 <button class="dialog-button" id="commandCancelBtn">取消</button>
@@ -804,14 +804,14 @@
             tabStopWidth: 4,
             scrollback: isMobile ? 500 : 1000, // 移动端减少滚动缓冲
         });
-
+        
         const fitAddon = new FitAddon.FitAddon();
         const canvasAddon = new CanvasAddon.CanvasAddon();
         
         term.loadAddon(fitAddon);
         term.loadAddon(canvasAddon);
         term.open(document.getElementById('terminal'));
-
+        
         // 自适应终端大小
         function resizeTerminal() {
             try {
@@ -847,7 +847,7 @@
         // WebSocket连接
         let ws;
         let isConnected = false;
-
+        
         function connect() {
             ws = new WebSocket('ws://' + window.location.host + '/ws');
             
@@ -885,14 +885,14 @@
         function sendInput(content, addNewline = true) {
             if (!isConnected) return;
 
-            fetch('/api/input', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
+                fetch('/api/input', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
                     input: content,
                     add_newline: addNewline
-                })
-            });
+                    })
+                });
         }
 
         // 发送输入类内容（内容 + CR）

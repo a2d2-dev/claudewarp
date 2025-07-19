@@ -14,6 +14,7 @@ function App() {
 
   const { isConnected } = useWebSocket({
     onMessage: (message: WebSocketMessage) => {
+      console.log('onMessage', message);
       if (message.type === 'terminal_data' && message.content) {
         // 检查字符编码问题
         if (message.content.includes('�')) {

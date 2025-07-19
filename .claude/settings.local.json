@@ -27,7 +27,8 @@
       "Bash(make:*)",
       "Bash(npm install:*)",
       "Bash(./claudewarp:*)",
-      "Bash(true)"
+      "Bash(true)",
+      "WebFetch(domain:www.npmjs.com)"
     ],
     "deny": []
   }

@@ -32,7 +32,8 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
     isConnectingRef.current = true;
     
     try {
-      const wsUrl = `ws://${window.location.host}/ws`;
+      const host = window.location.host
+      const wsUrl = `ws://${host}/ws`;
       console.log('Creating WebSocket connection to:', wsUrl);
       const ws = new WebSocket(wsUrl);
       
