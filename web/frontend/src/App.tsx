@@ -15,6 +15,10 @@ function App() {
   const { isConnected } = useWebSocket({
     onMessage: (message: WebSocketMessage) => {
       if (message.type === 'terminal_data' && message.content) {
+        // 检查字符编码问题
+        if (message.content.includes('�')) {
+          console.warn('Terminal数据包含编码错误:', message.content.substring(0, 50));
+        }
         terminalRef.current?.write(message.content);
       } else if (message.type === 'terminal_size' && message.cols && message.rows) {
         console.log('设置终端大小:', message.cols, 'x', message.rows);

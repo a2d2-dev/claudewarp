@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/creack/pty"
 	"golang.org/x/term"
@@ -314,10 +315,22 @@ func (w *webWriter) Write(p []byte) (n int, err error) {
 	// 发送原始终端数据到Web界面（包含ANSI转义序列）
 	// xterm.js完全支持ANSI序列解析，无需过滤
 	if len(p) > 0 {
-		content := string(p)
+		// 确保字符编码正确处理
+		content := w.sanitizeUTF8(p)
 		w.warp.webServer.SendTerminalData(content)
 	}
 	return len(p), nil
+}
+
+// sanitizeUTF8 清理并确保UTF-8编码正确
+func (w *webWriter) sanitizeUTF8(data []byte) string {
+	// 方法1: 使用utf8.Valid检查并修复
+	if utf8.Valid(data) {
+		return string(data)
+	}
+	
+	// 方法2: 如果有无效UTF-8，使用替换字符
+	return strings.ToValidUTF8(string(data), "�")
 }
 
 
