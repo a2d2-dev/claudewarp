@@ -70,8 +70,9 @@ func main() {
 	warp.outputReader, warp.outputWriter = io.Pipe()
 	warp.inputReader, warp.inputWriter = io.Pipe()
 
-	// 创建一个只写入启动缓冲区的writer，不干扰终端
-	initialWriter := &warp.startupBuffer
+	// 创建一个同时写入终端和启动缓冲区的writer
+	// 启动信息需要显示给用户，同时保存到缓冲区供Web界面显示
+	initialWriter := io.MultiWriter(os.Stdout, &warp.startupBuffer)
 
 	// 显示启动LOGO
 	printLogo(initialWriter)

@@ -22,100 +22,98 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   const canvasAddonRef = useRef<CanvasAddon | null>(null);
   const isDisposingRef = useRef(false);
   const resizeHandlerRef = useRef<(() => void) | null>(null);
+  const isReadyRef = useRef(false); // 新增：跟踪Terminal是否完全准备好
 
   useEffect(() => {
     if (!terminalRef.current || isDisposingRef.current) return;
 
-    // 检测是否为移动设备
-    const isMobile = window.innerWidth <= 768;
+    const initTerminal = async () => {
+      try {
+        // 检测是否为移动设备
+        const isMobile = window.innerWidth <= 768;
 
-    // 创建终端实例
-    const terminal = new XTerm({
-      cursorBlink: true,
-      fontSize: isMobile ? 12 : 14,
-      fontFamily: 'Menlo, "DejaVu Sans Mono", Consolas, "Lucida Console", monospace',
-      theme: {
-        background: '#0c0c0c',
-        foreground: '#d4d4d4',
-        cursor: '#d4d4d4',
-      },
-      convertEol: true,
-      allowProposedApi: true,
-      allowTransparency: false,
-      screenReaderMode: false,
-      tabStopWidth: 4,
-      scrollback: isMobile ? 500 : 1000,
-      // 设置初始大小避免尺寸问题
-      rows: 24,
-      cols: 80,
-    });
+        // 创建终端实例
+        const terminal = new XTerm({
+          cursorBlink: true,
+          fontSize: isMobile ? 12 : 14,
+          fontFamily: 'Menlo, "DejaVu Sans Mono", Consolas, "Lucida Console", monospace',
+          theme: {
+            background: '#0c0c0c',
+            foreground: '#d4d4d4',
+            cursor: '#d4d4d4',
+          },
+          convertEol: true,
+          allowProposedApi: true,
+          allowTransparency: false,
+          screenReaderMode: false,
+          tabStopWidth: 4,
+          scrollback: isMobile ? 500 : 1000,
+          rows: 24,
+          cols: 80,
+        });
 
-    // 保存引用
-    xtermRef.current = terminal;
+        // 保存终端引用
+        xtermRef.current = terminal;
 
-    try {
-      // 先打开终端
-      terminal.open(terminalRef.current);
+        // 创建插件（在open之前）
+        const fitAddon = new FitAddon();
+        const canvasAddon = new CanvasAddon();
 
-      // 监听数据输入
-      terminal.onData((data) => {
-        if (onData && !isDisposingRef.current) {
-          onData(data);
+        // 加载插件（在open之前）
+        terminal.loadAddon(fitAddon);
+        terminal.loadAddon(canvasAddon);
+
+        // 保存插件引用
+        fitAddonRef.current = fitAddon;
+        canvasAddonRef.current = canvasAddon;
+
+        // 现在打开终端到DOM（插件已就绪）
+        if (terminalRef.current) {
+          terminal.open(terminalRef.current);
         }
-      });
 
-      // 延迟初始化插件，确保DOM完全渲染
-      const initTimeout = setTimeout(() => {
-        if (isDisposingRef.current || !xtermRef.current) return;
+        // 监听数据输入
+        terminal.onData((data) => {
+          if (onData && !isDisposingRef.current) {
+            onData(data);
+          }
+        });
 
-        try {
-          // 创建插件
-          const fitAddon = new FitAddon();
-          const canvasAddon = new CanvasAddon();
-
-          // 加载插件
-          terminal.loadAddon(fitAddon);
-          terminal.loadAddon(canvasAddon);
-
-          // 保存插件引用
-          fitAddonRef.current = fitAddon;
-          canvasAddonRef.current = canvasAddon;
-
-          // 创建resize处理函数
-          const resizeTerminal = () => {
-            try {
-              if (!isDisposingRef.current && fitAddonRef.current && xtermRef.current) {
-                fitAddonRef.current.fit();
-              }
-            } catch (e) {
-              console.error('Terminal resize error:', e);
+        // 创建resize处理函数
+        const resizeTerminal = () => {
+          try {
+            if (!isDisposingRef.current && fitAddonRef.current && xtermRef.current) {
+              fitAddonRef.current.fit();
             }
-          };
+          } catch (e) {
+            console.error('Terminal resize error:', e);
+          }
+        };
 
-          resizeHandlerRef.current = resizeTerminal;
+        resizeHandlerRef.current = resizeTerminal;
 
-          // 监听窗口大小变化
-          window.addEventListener('resize', resizeTerminal);
-          
-          // 初始调整大小
-          setTimeout(resizeTerminal, 100);
+        // 监听窗口大小变化
+        window.addEventListener('resize', resizeTerminal);
 
-        } catch (e) {
-          console.error('Terminal addon initialization error:', e);
-        }
-      }, 100);
+        // 等待DOM完全准备后调整大小
+        setTimeout(() => {
+          if (!isDisposingRef.current) {
+            resizeTerminal();
+            isReadyRef.current = true; // 标记为完全准备好
+          }
+        }, 50);
 
-      return () => {
-        clearTimeout(initTimeout);
-      };
+      } catch (e) {
+        console.error('Terminal initialization error:', e);
+        isDisposingRef.current = true;
+      }
+    };
 
-    } catch (e) {
-      console.error('Terminal initialization error:', e);
-      isDisposingRef.current = true;
-    }
+    initTerminal();
 
     return () => {
       isDisposingRef.current = true;
+      isReadyRef.current = false;
 
       // 移除事件监听器
       if (resizeHandlerRef.current) {
@@ -149,12 +147,24 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   // 公开方法给父组件调用
   useImperativeHandle(ref, () => ({
     write: (data: string) => {
-      if (!isDisposingRef.current && xtermRef.current) {
+      // 等待Terminal完全准备好再写入
+      if (!isDisposingRef.current && xtermRef.current && isReadyRef.current) {
         try {
           xtermRef.current.write(data);
         } catch (e) {
           console.error('Terminal write error:', e);
         }
+      } else if (!isReadyRef.current) {
+        // 如果还没准备好，短暂延迟后重试
+        setTimeout(() => {
+          if (!isDisposingRef.current && xtermRef.current && isReadyRef.current) {
+            try {
+              xtermRef.current.write(data);
+            } catch (e) {
+              console.error('Terminal delayed write error:', e);
+            }
+          }
+        }, 100);
       }
     },
     clear: () => {
