@@ -49,12 +49,12 @@ export const InputDialog: React.FC<InputDialogProps> = ({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'input' ? '输入模式' : '选择模式'} - 发送到 Claude
+            {mode === 'input' ? 'Input Mode' : 'Select Mode'} - Send to Claude
           </DialogTitle>
           <DialogDescription>
             {mode === 'input' 
-              ? '输入内容后发送到终端，然后自动发送回车键确认'
-              : '直接发送内容，不自动添加回车键'
+              ? '输入内容后发送到终端，然后自动发送回车键确认 | Enter content and automatically send with newline'
+              : '直接发送内容，不自动添加回车键 | Send content directly without adding newline'
             }
           </DialogDescription>
         </DialogHeader>
@@ -88,15 +88,15 @@ export const InputDialog: React.FC<InputDialogProps> = ({
           </Label>
           <Textarea
             id="input-content"
-            placeholder={mode === 'input' ? '输入要发送的内容...' : '输入要选择的内容...'}
+            placeholder={mode === 'input' ? '输入要发送的内容... | Enter content to send...' : '输入要选择的内容... | Enter content to select...'}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="min-h-[100px] resize-none"
+            className="min-h-[100px] resize-none font-mono text-sm"
             autoFocus
           />
           <div className="text-xs text-muted-foreground">
-            提示：Ctrl+Enter 发送，Tab 切换模式，Esc 取消
+            💡 提示：Ctrl+Enter 发送，Tab 切换模式，Esc 取消 | Ctrl+Enter to send, Tab to switch mode, Esc to cancel
           </div>
         </div>
 

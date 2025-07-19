@@ -16,22 +16,49 @@ interface CommandSelectorProps {
 }
 
 const CLAUDE_COMMANDS: CommandItem[] = [
-  // 基础命令
-  { command: '/help', name: '/help', description: '显示Claude帮助信息' },
-  { command: '/reset', name: '/reset', description: '重置对话上下文' },
-  { command: '/clear', name: '/clear', description: '清除当前屏幕' },
+  // Session Management
+  { command: '/help', name: '/help', description: 'Show help and available commands' },
+  { command: '/clear', name: '/clear', description: 'Clear conversation history and free up context' },
+  { command: '/compact', name: '/compact', description: 'Clear conversation history but keep summary' },
+  { command: '/exit', name: '/exit', description: 'Exit the REPL' },
+  { command: '/resume', name: '/resume', description: 'Resume a conversation' },
   
-  // 开发相关命令
-  { command: '/code', name: '/code', description: '进入代码模式' },
-  { command: '/debug', name: '/debug', description: '开启调试模式' },
-  { command: '/plan', name: '/plan', description: '进入规划模式' },
+  // Project Management
+  { command: '/add-dir', name: '/add-dir', description: 'Add a new working directory' },
+  { command: '/init', name: '/init', description: 'Initialize a new CLAUDE.md file with codebase documentation' },
+  { command: '/memory', name: '/memory', description: 'Edit Claude memory files' },
   
-  // 文件操作
-  { command: '/read', name: '/read', description: '读取文件内容' },
-  { command: '/write', name: '/write', description: '写入文件' },
-  { command: '/edit', name: '/edit', description: '编辑现有文件' },
+  // Configuration & Status
+  { command: '/config', name: '/config', description: 'Open config panel' },
+  { command: '/status', name: '/status', description: 'Show Claude Code status including version, model, account, API connectivity' },
+  { command: '/model', name: '/model', description: 'Set the AI model for Claude Code' },
+  { command: '/permissions', name: '/permissions', description: 'Manage allow & deny tool permission rules' },
   
-  // 系统控制
+  // Account & Authentication
+  { command: '/login', name: '/login', description: 'Sign in with your Anthropic account' },
+  { command: '/logout', name: '/logout', description: 'Sign out from your Anthropic account' },
+  { command: '/upgrade', name: '/upgrade', description: 'Upgrade to Max for higher rate limits and more Opus' },
+  { command: '/cost', name: '/cost', description: 'Show the total cost and duration of the current session' },
+  
+  // Development Tools
+  { command: '/doctor', name: '/doctor', description: 'Checks the health of your Claude Code installation' },
+  { command: '/ide', name: '/ide', description: 'Manage IDE integrations and show status' },
+  { command: '/vim', name: '/vim', description: 'Toggle between Vim and Normal editing modes' },
+  
+  // GitHub Integration
+  { command: '/install-github-app', name: '/install-github-app', description: 'Set up Claude GitHub Actions for a repository' },
+  { command: '/pr-comments', name: '/pr-comments', description: 'Get comments from a GitHub pull request' },
+  { command: '/review', name: '/review', description: 'Review a pull request' },
+  
+  // Integrations & Extensions
+  { command: '/mcp', name: '/mcp', description: 'Manage MCP servers' },
+  { command: '/migrate-installer', name: '/migrate-installer', description: 'Migrate from global npm installation to local installation' },
+  { command: '/release-notes', name: '/release-notes', description: 'View release notes' },
+  
+  // Feedback & Support
+  { command: '/bug', name: '/bug', description: 'Submit feedback about Claude Code' },
+  
+  // System Control
   { command: 'exit', name: 'exit', description: '退出Claude会话' },
   { command: 'Ctrl+C', name: 'Ctrl+C', description: '中断当前操作' },
 ];
@@ -50,9 +77,9 @@ export const CommandSelector: React.FC<CommandSelectorProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>选择 Claude 命令</DialogTitle>
+          <DialogTitle>Claude Interactive Mode Commands</DialogTitle>
           <DialogDescription>
-            选择一个命令发送到 Claude 终端
+            选择一个命令发送到 Claude 终端 | Select a command to send to Claude terminal
           </DialogDescription>
         </DialogHeader>
         
@@ -61,14 +88,14 @@ export const CommandSelector: React.FC<CommandSelectorProps> = ({
             <Button
               key={item.command}
               variant="ghost"
-              className="justify-start h-auto p-4 hover:bg-accent"
+              className="justify-start h-auto p-3 hover:bg-accent transition-colors"
               onClick={() => handleCommandClick(item.command)}
             >
-              <div className="flex flex-col items-start space-y-1">
-                <div className="font-medium text-primary">
+              <div className="flex flex-col items-start space-y-1 w-full">
+                <div className="font-mono text-sm font-semibold text-primary">
                   {item.name}
                 </div>
-                <div className="text-sm text-muted-foreground">
+                <div className="text-xs text-muted-foreground text-left leading-relaxed">
                   {item.description}
                 </div>
               </div>
