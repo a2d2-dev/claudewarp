@@ -25,6 +25,11 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
 		return true // 允许所有来源，生产环境需要限制
 	},
+	// 设置缓冲区大小
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	// 启用压缩
+	EnableCompression: true,
 }
 
 // Message 表示Claude交互消息
@@ -278,10 +283,48 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 		s.clientsMux.Unlock()
 	}()
 
-	// 保持连接活跃
+	// 设置连接超时和心跳
+	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		return nil
+	})
+
+	// 启动心跳发送
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	go func() {
+		for {
+			select {
+			case <-ticker.C:
+				if err := client.WriteMessage(websocket.PingMessage, []byte{}); err != nil {
+					log.Printf("WebSocket ping失败: %v", err)
+					return
+				}
+			}
+		}
+	}()
+
+	// 消息循环处理
 	for {
-		if _, _, err := conn.NextReader(); err != nil {
+		messageType, message, err := conn.ReadMessage()
+		if err != nil {
+			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+				log.Printf("WebSocket意外关闭: %v", err)
+			} else {
+				log.Printf("WebSocket读取错误: %v", err)
+			}
 			break
+		}
+
+		// 处理收到的消息
+		if messageType == websocket.TextMessage {
+			var msg map[string]interface{}
+			if err := json.Unmarshal(message, &msg); err == nil {
+				// 可以在这里处理客户端发送的消息
+				log.Printf("WebSocket收到消息: %v", msg)
+			}
 		}
 	}
 }

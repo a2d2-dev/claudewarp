@@ -26,7 +26,8 @@
       "Bash(ls:*)",
       "Bash(make:*)",
       "Bash(npm install:*)",
-      "Bash(./claudewarp:*)"
+      "Bash(./claudewarp:*)",
+      "Bash(true)"
     ],
     "deny": []
   }

@@ -29,13 +29,16 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
     isConnectingRef.current = true;
     
     try {
-      const ws = new WebSocket(`ws://${window.location.host}/ws`);
+      const wsUrl = `ws://${window.location.host}/ws`;
+      console.log('Creating WebSocket connection to:', wsUrl);
+      const ws = new WebSocket(wsUrl);
       
       ws.onopen = () => {
         isConnectingRef.current = false;
         setIsConnected(true);
         onConnect?.();
-        console.log('WebSocket connected');
+        console.log('WebSocket connected to:', ws.url);
+        console.log('WebSocket ready state:', ws.readyState);
       };
       
       ws.onmessage = (event) => {
@@ -51,11 +54,13 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
         isConnectingRef.current = false;
         setIsConnected(false);
         onDisconnect?.();
-        console.log('WebSocket disconnected');
+        console.log(`WebSocket disconnected: code=${event.code}, reason='${event.reason}', wasClean=${event.wasClean}`);
         
         // 只有在非手动关闭时才重连
-        if (event.code !== 1000) {
+        if (event.code !== 1000 && event.code !== 1001) {
+          console.log('WebSocket will reconnect in 3 seconds...');
           reconnectTimeoutRef.current = setTimeout(() => {
+            console.log('WebSocket attempting to reconnect...');
             connect();
           }, 3000);
         }
@@ -64,6 +69,8 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
       ws.onerror = (error) => {
         isConnectingRef.current = false;
         console.error('WebSocket error:', error);
+        console.error('WebSocket state when error occurred:', ws.readyState);
+        console.error('WebSocket URL:', ws.url);
         setIsConnected(false);
       };
 

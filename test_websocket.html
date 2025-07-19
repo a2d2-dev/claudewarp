@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test</title>
+</head>
+<body>
+    <h1>WebSocket Connection Test</h1>
+    <div id="status">Disconnected</div>
+    <div id="log"></div>
+    
+    <script>
+        const log = document.getElementById('log');
+        const status = document.getElementById('status');
+        
+        function addLog(message) {
+            const div = document.createElement('div');
+            div.textContent = new Date().toISOString() + ': ' + message;
+            log.appendChild(div);
+        }
+        
+        function testWebSocket() {
+            const ws = new WebSocket('ws://localhost:8080/ws');
+            
+            ws.onopen = function(event) {
+                status.textContent = 'Connected';
+                status.style.color = 'green';
+                addLog('WebSocket connected');
+                addLog('ReadyState: ' + ws.readyState);
+            };
+            
+            ws.onmessage = function(event) {
+                addLog('Received: ' + event.data);
+            };
+            
+            ws.onclose = function(event) {
+                status.textContent = 'Disconnected';
+                status.style.color = 'red';
+                addLog('WebSocket closed: code=' + event.code + ', reason=' + event.reason + ', wasClean=' + event.wasClean);
+            };
+            
+            ws.onerror = function(error) {
+                status.textContent = 'Error';
+                status.style.color = 'red';
+                addLog('WebSocket error: ' + error);
+                addLog('ReadyState: ' + ws.readyState);
+            };
+        }
+        
+        // Start test immediately
+        testWebSocket();
+        
+        // Retry every 5 seconds
+        setInterval(testWebSocket, 5000);
+    </script>
+</body>
+</html>
