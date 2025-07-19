@@ -12,13 +12,16 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isConnectingRef = useRef(false);
+  const isMountedRef = useRef(true);
   const { onMessage, onConnect, onDisconnect } = options;
 
   const connect = useCallback(() => {
     // 防止重复连接
-    if (isConnectingRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
+    if (!isMountedRef.current || isConnectingRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
       return;
     }
+    
+    console.log('useWebSocket: Starting new connection...');
     
     // 清除之前的重连定时器
     if (reconnectTimeoutRef.current) {
@@ -34,11 +37,14 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
       const ws = new WebSocket(wsUrl);
       
       ws.onopen = () => {
+        if (!isMountedRef.current) {
+          ws.close();
+          return;
+        }
         isConnectingRef.current = false;
         setIsConnected(true);
         onConnect?.();
         console.log('WebSocket connected to:', ws.url);
-        console.log('WebSocket ready state:', ws.readyState);
       };
       
       ws.onmessage = (event) => {
@@ -54,16 +60,18 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
         isConnectingRef.current = false;
         setIsConnected(false);
         onDisconnect?.();
-        // 只在异常关闭时记录详细信息
-        if (event.code !== 1000 && event.code !== 1001) {
-          console.log(`WebSocket unexpected close: code=${event.code}, reason='${event.reason}', wasClean=${event.wasClean}`);
+        
+        console.log(`WebSocket closed: code=${event.code}, reason='${event.reason}', wasClean=${event.wasClean}`);
+        
+        // 只有在组件仍然挂载且非正常关闭时才重连
+        if (isMountedRef.current && event.code !== 1000 && event.code !== 1001) {
           console.log('WebSocket will reconnect in 3 seconds...');
           reconnectTimeoutRef.current = setTimeout(() => {
-            console.log('WebSocket attempting to reconnect...');
-            connect();
+            if (isMountedRef.current) {
+              console.log('WebSocket attempting to reconnect...');
+              connect();
+            }
           }, 3000);
-        } else {
-          console.log('WebSocket disconnected normally');
         }
       };
       
@@ -109,12 +117,16 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
   }, []);
 
   useEffect(() => {
+    // 防止StrictMode双重执行
+    if (!isMountedRef.current) return;
+    
     connect();
     
     return () => {
+      isMountedRef.current = false;
       disconnect();
     };
-  }, [connect, disconnect]);
+  }, []); // 移除依赖，只在mount时执行一次
 
   return {
     isConnected,

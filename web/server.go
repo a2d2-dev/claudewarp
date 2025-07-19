@@ -247,35 +247,26 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 
 	defer client.Close()
 
+	// 先发送欢迎消息，再添加到客户端列表
+	if s.startupBuffer != nil && s.startupBuffer.Len() > 0 {
+		content := s.startupBuffer.String()
+		data, _ := json.Marshal(map[string]interface{}{
+			"type":    "terminal_data",
+			"content": content,
+		})
+		// 立即发送，避免竞态条件
+		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
+			log.Printf("发送启动日志失败: %v", err)
+			client.Close()
+			return
+		}
+	}
+
+	// 只有成功发送后才添加到客户端列表
 	s.clientsMux.Lock()
 	s.clients[client] = true
 	s.clientsMux.Unlock()
-
-	// 延迟发送启动日志，等待连接稳定
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		if s.startupBuffer != nil && s.startupBuffer.Len() > 0 {
-			content := s.startupBuffer.String()
-			data, _ := json.Marshal(map[string]interface{}{
-				"type":    "terminal_data",
-				"content": content,
-			})
-			// 检查连接是否仍然有效
-			s.clientsMux.RLock()
-			_, exists := s.clients[client]
-			s.clientsMux.RUnlock()
-			if exists {
-				if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
-					log.Printf("发送启动日志给新客户端失败: %v", err)
-					// 如果发送失败，移除客户端
-					s.clientsMux.Lock()
-					delete(s.clients, client)
-					s.clientsMux.Unlock()
-					client.Close()
-				}
-			}
-		}
-	}()
+	log.Printf("WebSocket客户端连接成功，当前连接数: %d", len(s.clients))
 
 	defer func() {
 		s.clientsMux.Lock()
@@ -310,15 +301,8 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 	for {
 		messageType, message, err := conn.ReadMessage()
 		if err != nil {
-			// 只记录真正的异常关闭，忽略正常关闭和页面离开
-			if websocket.IsUnexpectedCloseError(err, 
-				websocket.CloseGoingAway,        // 1001 - 页面离开
-				websocket.CloseNormalClosure,    // 1000 - 正常关闭
-				websocket.CloseNoStatusReceived, // 1005 - 没有状态码
-			) {
-				log.Printf("WebSocket异常关闭: %v", err)
-			}
-			// 其他情况静默关闭
+			log.Printf("WebSocket读取错误: %v", err)
+			log.Printf("WebSocket连接状态: readyState=%d", conn.UnderlyingConn())
 			break
 		}
 
