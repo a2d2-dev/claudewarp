@@ -21,9 +21,10 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   const fitAddonRef = useRef<FitAddon | null>(null);
   const canvasAddonRef = useRef<CanvasAddon | null>(null);
   const isDisposingRef = useRef(false);
+  const resizeHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!terminalRef.current) return;
+    if (!terminalRef.current || isDisposingRef.current) return;
 
     // 检测是否为移动设备
     const isMobile = window.innerWidth <= 768;
@@ -44,64 +45,96 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
       screenReaderMode: false,
       tabStopWidth: 4,
       scrollback: isMobile ? 500 : 1000,
+      // 设置初始大小避免尺寸问题
+      rows: 24,
+      cols: 80,
     });
-
-    // 创建插件
-    const fitAddon = new FitAddon();
-    const canvasAddon = new CanvasAddon();
-
-    // 加载插件
-    terminal.loadAddon(fitAddon);
-    terminal.loadAddon(canvasAddon);
-    
-    // 保存插件引用
-    fitAddonRef.current = fitAddon;
-    canvasAddonRef.current = canvasAddon;
-
-    // 打开终端
-    terminal.open(terminalRef.current);
-
-    // 自适应大小
-    const resizeTerminal = () => {
-      try {
-        if (!isDisposingRef.current && fitAddon && xtermRef.current) {
-          fitAddon.fit();
-        }
-      } catch (e) {
-        console.error('Terminal resize error:', e);
-      }
-    };
-
-    // 监听数据输入
-    terminal.onData((data) => {
-      if (onData) {
-        onData(data);
-      }
-    });
-
-    // 监听窗口大小变化
-    window.addEventListener('resize', resizeTerminal);
-    setTimeout(resizeTerminal, 100);
 
     // 保存引用
     xtermRef.current = terminal;
 
+    try {
+      // 先打开终端
+      terminal.open(terminalRef.current);
+
+      // 监听数据输入
+      terminal.onData((data) => {
+        if (onData && !isDisposingRef.current) {
+          onData(data);
+        }
+      });
+
+      // 延迟初始化插件，确保DOM完全渲染
+      const initTimeout = setTimeout(() => {
+        if (isDisposingRef.current || !xtermRef.current) return;
+
+        try {
+          // 创建插件
+          const fitAddon = new FitAddon();
+          const canvasAddon = new CanvasAddon();
+
+          // 加载插件
+          terminal.loadAddon(fitAddon);
+          terminal.loadAddon(canvasAddon);
+
+          // 保存插件引用
+          fitAddonRef.current = fitAddon;
+          canvasAddonRef.current = canvasAddon;
+
+          // 创建resize处理函数
+          const resizeTerminal = () => {
+            try {
+              if (!isDisposingRef.current && fitAddonRef.current && xtermRef.current) {
+                fitAddonRef.current.fit();
+              }
+            } catch (e) {
+              console.error('Terminal resize error:', e);
+            }
+          };
+
+          resizeHandlerRef.current = resizeTerminal;
+
+          // 监听窗口大小变化
+          window.addEventListener('resize', resizeTerminal);
+          
+          // 初始调整大小
+          setTimeout(resizeTerminal, 100);
+
+        } catch (e) {
+          console.error('Terminal addon initialization error:', e);
+        }
+      }, 100);
+
+      return () => {
+        clearTimeout(initTimeout);
+      };
+
+    } catch (e) {
+      console.error('Terminal initialization error:', e);
+      isDisposingRef.current = true;
+    }
+
     return () => {
       isDisposingRef.current = true;
-      window.removeEventListener('resize', resizeTerminal);
-      
+
+      // 移除事件监听器
+      if (resizeHandlerRef.current) {
+        window.removeEventListener('resize', resizeHandlerRef.current);
+        resizeHandlerRef.current = null;
+      }
+
       try {
         // 清理插件
         if (canvasAddonRef.current) {
           canvasAddonRef.current.dispose?.();
           canvasAddonRef.current = null;
         }
-        
+
         if (fitAddonRef.current) {
           fitAddonRef.current.dispose?.();
           fitAddonRef.current = null;
         }
-        
+
         // 清理终端
         if (xtermRef.current) {
           xtermRef.current.dispose();

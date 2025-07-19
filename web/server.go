@@ -242,21 +242,35 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 
 	defer client.Close()
 
-	// 将启动日志发送给新连接的客户端
-	if s.startupBuffer != nil && s.startupBuffer.Len() > 0 {
-		content := s.startupBuffer.String()
-		data, _ := json.Marshal(map[string]interface{}{
-			"type":    "terminal_data",
-			"content": content,
-		})
-		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
-			log.Printf("发送启动日志给新客户端失败: %v", err)
-		}
-	}
-
 	s.clientsMux.Lock()
 	s.clients[client] = true
 	s.clientsMux.Unlock()
+
+	// 延迟发送启动日志，等待连接稳定
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		if s.startupBuffer != nil && s.startupBuffer.Len() > 0 {
+			content := s.startupBuffer.String()
+			data, _ := json.Marshal(map[string]interface{}{
+				"type":    "terminal_data",
+				"content": content,
+			})
+			// 检查连接是否仍然有效
+			s.clientsMux.RLock()
+			_, exists := s.clients[client]
+			s.clientsMux.RUnlock()
+			if exists {
+				if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
+					log.Printf("发送启动日志给新客户端失败: %v", err)
+					// 如果发送失败，移除客户端
+					s.clientsMux.Lock()
+					delete(s.clients, client)
+					s.clientsMux.Unlock()
+					client.Close()
+				}
+			}
+		}
+	}()
 
 	defer func() {
 		s.clientsMux.Lock()

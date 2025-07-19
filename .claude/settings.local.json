@@ -25,7 +25,8 @@
       "Bash(mkdir:*)",
       "Bash(ls:*)",
       "Bash(make:*)",
-      "Bash(npm install:*)"
+      "Bash(npm install:*)",
+      "Bash(./claudewarp:*)"
     ],
     "deny": []
   }
