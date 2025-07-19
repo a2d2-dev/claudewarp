@@ -54,15 +54,16 @@ export const useWebSocket = (options: UseWebSocketOptions = {}) => {
         isConnectingRef.current = false;
         setIsConnected(false);
         onDisconnect?.();
-        console.log(`WebSocket disconnected: code=${event.code}, reason='${event.reason}', wasClean=${event.wasClean}`);
-        
-        // 只有在非手动关闭时才重连
+        // 只在异常关闭时记录详细信息
         if (event.code !== 1000 && event.code !== 1001) {
+          console.log(`WebSocket unexpected close: code=${event.code}, reason='${event.reason}', wasClean=${event.wasClean}`);
           console.log('WebSocket will reconnect in 3 seconds...');
           reconnectTimeoutRef.current = setTimeout(() => {
             console.log('WebSocket attempting to reconnect...');
             connect();
           }, 3000);
+        } else {
+          console.log('WebSocket disconnected normally');
         }
       };
       

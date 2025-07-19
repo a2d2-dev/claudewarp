@@ -310,11 +310,15 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 	for {
 		messageType, message, err := conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				log.Printf("WebSocket意外关闭: %v", err)
-			} else {
-				log.Printf("WebSocket读取错误: %v", err)
+			// 只记录真正的异常关闭，忽略正常关闭和页面离开
+			if websocket.IsUnexpectedCloseError(err, 
+				websocket.CloseGoingAway,        // 1001 - 页面离开
+				websocket.CloseNormalClosure,    // 1000 - 正常关闭
+				websocket.CloseNoStatusReceived, // 1005 - 没有状态码
+			) {
+				log.Printf("WebSocket异常关闭: %v", err)
 			}
+			// 其他情况静默关闭
 			break
 		}
 
