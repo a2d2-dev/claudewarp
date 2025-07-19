@@ -70,8 +70,8 @@ func main() {
 	warp.outputReader, warp.outputWriter = io.Pipe()
 	warp.inputReader, warp.inputWriter = io.Pipe()
 
-	// 创建一个同时写入os.Stdout和启动缓冲区的writer
-	initialWriter := io.MultiWriter(os.Stdout, &warp.startupBuffer)
+	// 创建一个只写入启动缓冲区的writer，不干扰终端
+	initialWriter := &warp.startupBuffer
 
 	// 显示启动LOGO
 	printLogo(initialWriter)
@@ -121,7 +121,7 @@ func main() {
 	// 等待信号或劫持完成
 	go func() {
 		<-sigChan
-		fmt.Println("\n👋 ClaudeWarp 正在关闭...")
+		// 静默关闭，不干扰Claude输出
 		warp.cleanup()
 		os.Exit(0)
 	}()
@@ -130,7 +130,7 @@ func main() {
 	warp.hijackIO()
 
 	// 如果hijackIO返回，说明Claude进程结束了
-	fmt.Println("Claude进程已结束")
+	// 静默清理，不输出到终端
 	warp.cleanup()
 }
 
@@ -262,7 +262,7 @@ func (w *ClaudeWarp) hijackIO() {
 
 			// 检查是否是Ctrl+C (ASCII 3)
 			if n == 1 && buffer[0] == 3 {
-				fmt.Println("\n👋 ClaudeWarp 正在关闭...")
+				// 静默关闭，不输出到终端
 				w.cleanup()
 				os.Exit(0)
 			}

@@ -256,7 +256,7 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 		})
 		// 立即发送，避免竞态条件
 		if err := client.WriteMessage(websocket.TextMessage, data); err != nil {
-			log.Printf("发送启动日志失败: %v", err)
+			// 发送失败，静默关闭连接
 			client.Close()
 			return
 		}
@@ -266,7 +266,7 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 	s.clientsMux.Lock()
 	s.clients[client] = true
 	s.clientsMux.Unlock()
-	log.Printf("WebSocket客户端连接成功，当前连接数: %d", len(s.clients))
+	// WebSocket客户端连接成功（静默）
 
 	defer func() {
 		s.clientsMux.Lock()
@@ -290,7 +290,7 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 			select {
 			case <-ticker.C:
 				if err := client.WriteMessage(websocket.PingMessage, []byte{}); err != nil {
-					log.Printf("WebSocket ping失败: %v", err)
+					// Ping失败，退出心跳
 					return
 				}
 			}
@@ -301,8 +301,7 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 	for {
 		messageType, message, err := conn.ReadMessage()
 		if err != nil {
-			log.Printf("WebSocket读取错误: %v", err)
-			log.Printf("WebSocket连接状态: readyState=%d", conn.UnderlyingConn())
+			// WebSocket读取错误，静默断开
 			break
 		}
 
@@ -311,7 +310,7 @@ func (s *Server) handleWebSocket(wr http.ResponseWriter, r *http.Request) {
 			var msg map[string]interface{}
 			if err := json.Unmarshal(message, &msg); err == nil {
 				// 可以在这里处理客户端发送的消息
-				log.Printf("WebSocket收到消息: %v", msg)
+				// 静默处理消息
 			}
 		}
 	}
