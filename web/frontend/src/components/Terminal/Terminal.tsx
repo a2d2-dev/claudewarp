@@ -50,6 +50,15 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     screenReaderMode: false,
     tabStopWidth: 4,
     scrollback: isMobile ? 500 : 1000,
+    // 关键配置：确保ANSI序列正确处理
+    altClickMovesCursor: false,
+    disableStdin: false,
+    macOptionIsMeta: false,
+    rightClickSelectsWord: true,
+    // 确保清屏和光标控制序列正确工作
+    windowsMode: false,
+    // 备用屏幕缓冲区配置 - 关键修复！
+    // 确保备用屏幕缓冲区的清屏操作正确工作
     // 移除固定的rows和cols，让FitAddon自动计算
     // rows: 24,
     // cols: 80,
@@ -59,20 +68,9 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   useEffect(() => {
     const timer = setTimeout(() => {
       if (xtermRef.current?.terminal) {
-        console.log('Terminal初始化完成，设置铺满浏览器高度');
-        try {
-          // 计算浏览器可用高度对应的行数
-          const containerHeight = window.innerHeight - 60; // 减去导航栏高度
-          const charHeight = 17; // 大概的字符高度(px)
-          const rows = Math.floor(containerHeight / charHeight);
-          
-          // 保持实际终端的宽度，设置计算出的高度
-          xtermRef.current.terminal.resize(80, rows); // 暂时用80列
-          setIsTerminalReady(true);
-          console.log(`Terminal准备就绪，设置为 80x${rows}`);
-        } catch (e) {
-          console.error('Terminal resize失败:', e);
-        }
+        console.log('Terminal初始化完成');
+        setIsTerminalReady(true);
+        console.log('Terminal准备就绪');
       }
     }, 200);
 
@@ -108,6 +106,26 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     write: (data: string) => {
       if (xtermRef.current?.terminal && isTerminalReady) {
         try {
+          // 特别检查备用屏幕缓冲区切换序列
+          if (data.includes('\x1b[?1049h')) {
+            console.log('🔄 检测到进入备用屏幕缓冲区序列 (1049h)');
+            // 强制清屏以解决xterm.js的Partial支持问题
+            xtermRef.current.terminal.clear();
+          }
+          if (data.includes('\x1b[?1049l')) {
+            console.log('🔄 检测到退出备用屏幕缓冲区序列 (1049l)');
+          }
+          
+          // 检查其他备用屏幕序列
+          if (data.includes('\x1b[?47h') || data.includes('\x1b[?1047h')) {
+            console.log('🔄 检测到备用屏幕缓冲区切换序列');
+          }
+          
+          // 特别检查清屏序列
+          if (data.includes('\x1b[2J') || data.includes('\x1b[H')) {
+            console.log('🧹 检测到清屏或光标归位序列:', data.replace(/\x1b/g, '\\x1b'));
+          }
+          
           console.log('写入终端数据:', data.substring(0, 50) + (data.length > 50 ? '...' : ''));
           xtermRef.current.terminal.write(data);
         } catch (e) {
