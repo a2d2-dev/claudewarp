@@ -21,9 +21,15 @@ function App() {
           console.warn('Terminal数据包含编码错误:', message.content.substring(0, 50));
         }
         terminalRef.current?.write(message.content);
-      } else if (message.type === 'terminal_size' && message.cols && message.rows) {
-        console.log('设置终端大小:', message.cols, 'x', message.rows);
-        terminalRef.current?.resize(message.cols, message.rows);
+      } else if (message.type === 'terminal_size' && message.cols) {
+        console.log('同步终端宽度:', message.cols, '列，高度自适应浏览器');
+        // 只同步宽度，保持与实际终端一致，避免换行错位
+        // 高度让浏览器自适应，不强制设置
+        if (terminalRef.current) {
+          // 获取当前浏览器终端的高度，只更新宽度
+          const currentSize = terminalRef.current.getSize() || { rows: 24, cols: 80 };
+          terminalRef.current.resize(message.cols, currentSize.rows);
+        }
       }
     },
   });

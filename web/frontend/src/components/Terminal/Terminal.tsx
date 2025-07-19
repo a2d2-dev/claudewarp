@@ -13,6 +13,7 @@ export interface TerminalRef {
   clear: () => void;
   resize: (cols: number, rows: number) => void;
   fit: () => void;
+  getSize: () => { cols: number; rows: number } | null;
 }
 
 export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref) => {
@@ -49,21 +50,28 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     screenReaderMode: false,
     tabStopWidth: 4,
     scrollback: isMobile ? 500 : 1000,
-    rows: 24,
-    cols: 80,
+    // 移除固定的rows和cols，让FitAddon自动计算
+    // rows: 24,
+    // cols: 80,
   };
 
   // 终端初始化完成后的处理
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (xtermRef.current?.terminal && fitAddonRef.current) {
-        console.log('Terminal初始化完成，开始调整大小');
+      if (xtermRef.current?.terminal) {
+        console.log('Terminal初始化完成，设置铺满浏览器高度');
         try {
-          fitAddonRef.current.fit();
+          // 计算浏览器可用高度对应的行数
+          const containerHeight = window.innerHeight - 60; // 减去导航栏高度
+          const charHeight = 17; // 大概的字符高度(px)
+          const rows = Math.floor(containerHeight / charHeight);
+          
+          // 保持实际终端的宽度，设置计算出的高度
+          xtermRef.current.terminal.resize(80, rows); // 暂时用80列
           setIsTerminalReady(true);
-          console.log('Terminal准备就绪');
+          console.log(`Terminal准备就绪，设置为 80x${rows}`);
         } catch (e) {
-          console.error('Terminal fit失败:', e);
+          console.error('Terminal resize失败:', e);
         }
       }
     }, 200);
@@ -74,9 +82,17 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   // 窗口大小变化处理
   useEffect(() => {
     const handleResize = () => {
-      if (fitAddonRef.current && isTerminalReady) {
+      if (xtermRef.current?.terminal && isTerminalReady) {
         try {
-          fitAddonRef.current.fit();
+          // 重新计算浏览器高度对应的行数
+          const containerHeight = window.innerHeight - 60;
+          const charHeight = 17;
+          const rows = Math.floor(containerHeight / charHeight);
+          
+          // 保持当前宽度，更新高度
+          const currentCols = xtermRef.current.terminal.cols;
+          xtermRef.current.terminal.resize(currentCols, rows);
+          console.log(`窗口变化，Terminal调整为 ${currentCols}x${rows}`);
         } catch (e) {
           console.error('Terminal resize error:', e);
         }
@@ -128,12 +144,25 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
         }
       }
     },
+    getSize: () => {
+      if (xtermRef.current?.terminal && isTerminalReady) {
+        try {
+          return {
+            cols: xtermRef.current.terminal.cols,
+            rows: xtermRef.current.terminal.rows
+          };
+        } catch (e) {
+          console.error('Terminal getSize error:', e);
+        }
+      }
+      return null;
+    },
   }));
 
   return (
-    <div className="flex-1 w-full h-full p-2 md:p-4" 
+    <div className="w-full h-full relative" 
          style={{ 
-           paddingBottom: isMobile ? '90px' : '10px' 
+           paddingBottom: isMobile ? '90px' : '0px' 
          }}>
       <XTerm
         ref={xtermRef}
