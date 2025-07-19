@@ -383,64 +383,93 @@
             background: #1177bb;
         }
 
-        /* Claude命令选择器 */
+        /* Claude命令选择器 - 重设计为弹窗模式 */
         .command-selector {
             position: fixed;
-            top: 70px;
-            right: 20px;
-            background: rgba(45, 45, 48, 0.95);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
-            padding: 8px;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
             display: none;
-            flex-direction: column;
-            gap: 4px;
-            z-index: 1000;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-            min-width: 200px;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
         }
 
-        /* 移动端命令选择器优化 - 全屏弹窗模式 */
+        .command-dialog {
+            background: #2d2d30;
+            border: 1px solid #3e3e42;
+            border-radius: 12px;
+            padding: 24px;
+            min-width: 400px;
+            max-width: 80vw;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            transform: scale(0.9);
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .command-dialog h3 {
+            margin-bottom: 20px;
+            color: #d4d4d4;
+            font-size: 18px;
+            font-weight: 500;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 12px;
+        }
+
+        .command-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 50vh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 移动端命令弹窗优化 */
         @media (max-width: 768px) {
             .command-selector {
-                position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background: rgba(0, 0, 0, 0.95);
-                backdrop-filter: blur(20px);
-                border: none;
-                border-radius: 0;
-                padding: 30px 20px 20px;
-                min-width: auto;
-                overflow-y: auto;
-                -webkit-overflow-scrolling: touch;
-                z-index: 3000;
+                align-items: flex-end;
+                padding-bottom: 20px;
             }
 
-            .command-selector::before {
-                content: "选择命令";
-                display: block;
-                color: #fff;
-                font-size: 22px;
-                font-weight: 600;
-                text-align: center;
-                margin-bottom: 30px;
-                padding-bottom: 15px;
-                border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+            .command-dialog {
+                width: 95vw;
+                max-width: none;
+                min-width: auto;
+                max-height: 70vh;
+                border-radius: 16px 16px 4px 4px;
+                padding: 28px 20px;
+            }
+
+            .command-dialog h3 {
+                font-size: 20px;
+                margin-bottom: 24px;
+            }
+
+            .command-list {
+                gap: 12px;
             }
         }
 
         @media (max-width: 480px) {
-            .command-selector {
-                padding: 40px 15px 15px;
+            .command-dialog {
+                width: 100vw;
+                border-radius: 16px 16px 0 0;
+                position: fixed;
+                bottom: 0;
+                max-height: 85vh;
+                padding: 24px 16px;
             }
 
-            .command-selector::before {
-                font-size: 24px;
-                margin-bottom: 25px;
+            .command-dialog h3 {
+                font-size: 22px;
             }
         }
 
@@ -448,9 +477,14 @@
             display: flex;
         }
 
+        .command-selector.show .command-dialog {
+            transform: scale(1);
+            opacity: 1;
+        }
+
         .command-item {
             padding: 12px 16px;
-            border-radius: 4px;
+            border-radius: 8px;
             cursor: pointer;
             transition: all 0.2s ease;
             font-size: 14px;
@@ -463,62 +497,71 @@
             user-select: none;
             -webkit-user-select: none;
             -webkit-tap-highlight-color: transparent;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .command-item .command-name {
+            font-weight: 500;
+            color: #0e639c;
+            margin-bottom: 2px;
+        }
+
+        .command-item .command-desc {
+            font-size: 12px;
+            color: #888;
+            line-height: 1.3;
         }
 
         /* 移动端命令项优化 */
         @media (max-width: 768px) {
             .command-item {
-                padding: 20px 24px;
-                margin: 8px 0;
-                border-radius: 16px;
+                padding: 18px 20px;
+                border-radius: 12px;
                 background: rgba(255, 255, 255, 0.08);
                 border: 1px solid rgba(255, 255, 255, 0.15);
-                min-height: 80px;
-                font-size: 18px;
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+                min-height: 70px;
+                font-size: 16px;
             }
 
             .command-item .command-name {
-                font-size: 18px;
-                margin-bottom: 6px;
+                font-size: 16px;
+                margin-bottom: 4px;
                 font-weight: 600;
-                color: #0e639c;
             }
 
             .command-item .command-desc {
-                font-size: 16px;
+                font-size: 14px;
                 opacity: 0.9;
                 color: #ccc;
-                line-height: 1.3;
-            }
-
-            .command-item:active {
-                background: rgba(14, 99, 156, 0.4);
-                transform: scale(0.97);
-                border-color: #0e639c;
             }
         }
 
         @media (max-width: 480px) {
             .command-item {
-                padding: 24px 20px;
-                margin: 10px 0;
-                min-height: 90px;
-                font-size: 20px;
+                padding: 20px 18px;
+                min-height: 75px;
+                font-size: 17px;
             }
 
             .command-item .command-name {
-                font-size: 20px;
-                margin-bottom: 8px;
+                font-size: 17px;
+                margin-bottom: 5px;
             }
 
             .command-item .command-desc {
-                font-size: 17px;
+                font-size: 15px;
             }
         }
 
         .command-item:hover {
             background: rgba(14, 99, 156, 0.3);
+            border-color: #0e639c;
+        }
+
+        .command-item:active {
+            background: rgba(14, 99, 156, 0.4);
+            transform: scale(0.98);
         }
 
         .command-item .command-name {
@@ -674,58 +717,68 @@
         </div>
     </div>
 
-    <!-- Claude命令选择器 -->
+    <!-- Claude命令选择器 - 弹窗模式 -->
     <div class="command-selector" id="commandSelector">
-        <!-- 基础命令 -->
-        <div class="command-item" data-command="/help">
-            <div class="command-name">/help</div>
-            <div class="command-desc">显示Claude帮助信息</div>
-        </div>
-        <div class="command-item" data-command="/reset">
-            <div class="command-name">/reset</div>
-            <div class="command-desc">重置对话上下文</div>
-        </div>
-        <div class="command-item" data-command="/clear">
-            <div class="command-name">/clear</div>
-            <div class="command-desc">清除当前屏幕</div>
-        </div>
-        
-        <!-- 开发相关命令 -->
-        <div class="command-item" data-command="/code">
-            <div class="command-name">/code</div>
-            <div class="command-desc">进入代码模式</div>
-        </div>
-        <div class="command-item" data-command="/debug">
-            <div class="command-name">/debug</div>
-            <div class="command-desc">开启调试模式</div>
-        </div>
-        <div class="command-item" data-command="/plan">
-            <div class="command-name">/plan</div>
-            <div class="command-desc">进入规划模式</div>
-        </div>
-        
-        <!-- 文件操作 -->
-        <div class="command-item" data-command="/read">
-            <div class="command-name">/read</div>
-            <div class="command-desc">读取文件内容</div>
-        </div>
-        <div class="command-item" data-command="/write">
-            <div class="command-name">/write</div>
-            <div class="command-desc">写入文件</div>
-        </div>
-        <div class="command-item" data-command="/edit">
-            <div class="command-name">/edit</div>
-            <div class="command-desc">编辑现有文件</div>
-        </div>
-        
-        <!-- 系统控制 -->
-        <div class="command-item" data-command="exit">
-            <div class="command-name">exit</div>
-            <div class="command-desc">退出Claude会话</div>
-        </div>
-        <div class="command-item" data-command="Ctrl+C">
-            <div class="command-name">Ctrl+C</div>
-            <div class="command-desc">中断当前操作</div>
+        <div class="command-dialog">
+            <h3>选择 Claude 命令</h3>
+            <div class="command-list">
+                <!-- 基础命令 -->
+                <div class="command-item" data-command="/help">
+                    <div class="command-name">/help</div>
+                    <div class="command-desc">显示Claude帮助信息</div>
+                </div>
+                <div class="command-item" data-command="/reset">
+                    <div class="command-name">/reset</div>
+                    <div class="command-desc">重置对话上下文</div>
+                </div>
+                <div class="command-item" data-command="/clear">
+                    <div class="command-name">/clear</div>
+                    <div class="command-desc">清除当前屏幕</div>
+                </div>
+                
+                <!-- 开发相关命令 -->
+                <div class="command-item" data-command="/code">
+                    <div class="command-name">/code</div>
+                    <div class="command-desc">进入代码模式</div>
+                </div>
+                <div class="command-item" data-command="/debug">
+                    <div class="command-name">/debug</div>
+                    <div class="command-desc">开启调试模式</div>
+                </div>
+                <div class="command-item" data-command="/plan">
+                    <div class="command-name">/plan</div>
+                    <div class="command-desc">进入规划模式</div>
+                </div>
+                
+                <!-- 文件操作 -->
+                <div class="command-item" data-command="/read">
+                    <div class="command-name">/read</div>
+                    <div class="command-desc">读取文件内容</div>
+                </div>
+                <div class="command-item" data-command="/write">
+                    <div class="command-name">/write</div>
+                    <div class="command-desc">写入文件</div>
+                </div>
+                <div class="command-item" data-command="/edit">
+                    <div class="command-name">/edit</div>
+                    <div class="command-desc">编辑现有文件</div>
+                </div>
+                
+                <!-- 系统控制 -->
+                <div class="command-item" data-command="exit">
+                    <div class="command-name">exit</div>
+                    <div class="command-desc">退出Claude会话</div>
+                </div>
+                <div class="command-item" data-command="Ctrl+C">
+                    <div class="command-name">Ctrl+C</div>
+                    <div class="command-desc">中断当前操作</div>
+                </div>
+            </div>
+            
+            <!-- 弹窗操作按钮 -->
+            <div class="input-actions" style="margin-top: 20px;">
+                <button class="dialog-button" id="commandCancelBtn">取消</button>
+            </div>
         </div>
     </div>
 
@@ -786,6 +839,7 @@
         const cancelBtn = document.getElementById('cancelBtn');
         const sendBtn = document.getElementById('sendBtn');
         const commandSelector = document.getElementById('commandSelector');
+        const commandCancelBtn = document.getElementById('commandCancelBtn');
         
         // 当前输入模式
         let currentMode = 'input';
@@ -878,39 +932,7 @@
 
         addTouchSupport(commandBtn, () => {
             commandSelector.classList.toggle('show');
-            addCloseButtonToCommandSelector();
         });
-
-        // 添加关闭按钮到命令选择器（移动端）
-        function addCloseButtonToCommandSelector() {
-            if (window.innerWidth <= 768) {
-                if (!commandSelector.querySelector('.close-button')) {
-                    const closeButton = document.createElement('button');
-                    closeButton.className = 'close-button';
-                    closeButton.innerHTML = '✕ 关闭';
-                    closeButton.style.cssText = `
-                        position: fixed;
-                        top: 20px;
-                        right: 20px;
-                        background: rgba(255, 255, 255, 0.15);
-                        border: 2px solid rgba(255, 255, 255, 0.3);
-                        color: #fff;
-                        padding: 12px 20px;
-                        border-radius: 25px;
-                        cursor: pointer;
-                        font-size: 16px;
-                        font-weight: 600;
-                        touch-action: manipulation;
-                        min-height: 44px;
-                        min-width: 80px;
-                        z-index: 3001;
-                        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-                    `;
-                    addTouchSupport(closeButton, () => commandSelector.classList.remove('show'));
-                    commandSelector.appendChild(closeButton);
-                }
-            }
-        }
 
         addTouchSupport(clearBtn, () => {
             term.clear();
@@ -959,6 +981,11 @@
             inputField.placeholder = '输入要选择的内容...';
         });
 
+        // 命令弹窗取消按钮
+        addTouchSupport(commandCancelBtn, () => {
+            commandSelector.classList.remove('show');
+        });
+
         // 键盘快捷键
         inputField.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -977,7 +1004,7 @@
         });
 
         // 命令选择 - 添加触摸支持
-        commandSelector.addEventListener('click', (e) => {
+        document.querySelector('.command-list').addEventListener('click', (e) => {
             const item = e.target.closest('.command-item');
             if (item) {
                 const command = item.dataset.command;
@@ -996,7 +1023,7 @@
             }
         });
 
-        commandSelector.addEventListener('touchend', (e) => {
+        document.querySelector('.command-list').addEventListener('touchend', (e) => {
             e.preventDefault();
             const item = e.target.closest('.command-item');
             if (item) {
@@ -1017,8 +1044,8 @@
         });
 
         // 点击外部关闭弹窗
-        document.addEventListener('click', (e) => {
-            if (!commandBtn.contains(e.target) && !commandSelector.contains(e.target)) {
+        commandSelector.addEventListener('click', (e) => {
+            if (e.target === commandSelector) {
                 commandSelector.classList.remove('show');
             }
         });
