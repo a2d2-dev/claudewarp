@@ -98,6 +98,7 @@ func (s *Server) Start(host string, port int) {
 	http.HandleFunc("/ws", s.handleWebSocket)
 	http.HandleFunc("/api/messages", s.handleMessages)
 	http.HandleFunc("/api/input", s.handleInputAPI)
+	http.HandleFunc("/api/health", s.handleHealth)
 
 	addr := fmt.Sprintf("%s:%d", host, port)
 	log.Printf("🚀 Web服务器启动于 %s", addr)
@@ -411,4 +412,18 @@ func (s *Server) SendScreenState(state interface{}) {
 			client.Close()
 		}
 	}
+}
+
+
+// handleHealth 处理健康检查请求
+func (s *Server) handleHealth(wr http.ResponseWriter, r *http.Request) {
+	health := map[string]interface{}{
+		"status":    "ok",
+		"timestamp": time.Now().UTC(),
+		"clients":   len(s.clients),
+		"messages":  len(s.messages),
+	}
+	
+	wr.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(wr).Encode(health)
 }

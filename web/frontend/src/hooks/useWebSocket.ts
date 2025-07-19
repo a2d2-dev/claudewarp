@@ -10,49 +10,86 @@ interface UseWebSocketOptions {
 export const useWebSocket = (options: UseWebSocketOptions = {}) => {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isConnectingRef = useRef(false);
   const { onMessage, onConnect, onDisconnect } = options;
 
   const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    // 防止重复连接
+    if (isConnectingRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
       return;
     }
+    
+    // 清除之前的重连定时器
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    
+    isConnectingRef.current = true;
+    
+    try {
+      const ws = new WebSocket(`ws://${window.location.host}/ws`);
+      
+      ws.onopen = () => {
+        isConnectingRef.current = false;
+        setIsConnected(true);
+        onConnect?.();
+        console.log('WebSocket connected');
+      };
+      
+      ws.onmessage = (event) => {
+        try {
+          const data: WebSocketMessage = JSON.parse(event.data);
+          onMessage?.(data);
+        } catch (error) {
+          console.error('Failed to parse WebSocket message:', error);
+        }
+      };
+      
+      ws.onclose = (event) => {
+        isConnectingRef.current = false;
+        setIsConnected(false);
+        onDisconnect?.();
+        console.log('WebSocket disconnected');
+        
+        // 只有在非手动关闭时才重连
+        if (event.code !== 1000) {
+          reconnectTimeoutRef.current = setTimeout(() => {
+            connect();
+          }, 3000);
+        }
+      };
+      
+      ws.onerror = (error) => {
+        isConnectingRef.current = false;
+        console.error('WebSocket error:', error);
+        setIsConnected(false);
+      };
 
-    const ws = new WebSocket(`ws://${window.location.host}/ws`);
-    
-    ws.onopen = () => {
-      setIsConnected(true);
-      onConnect?.();
-      console.log('WebSocket connected');
-    };
-    
-    ws.onmessage = (event) => {
-      try {
-        const data: WebSocketMessage = JSON.parse(event.data);
-        onMessage?.(data);
-      } catch (error) {
-        console.error('Failed to parse WebSocket message:', error);
-      }
-    };
-    
-    ws.onclose = () => {
-      setIsConnected(false);
-      onDisconnect?.();
-      console.log('WebSocket disconnected');
-      // 重连机制
-      setTimeout(connect, 3000);
-    };
-    
-    ws.onerror = (error) => {
-      console.error('WebSocket error:', error);
-      setIsConnected(false);
-    };
-
-    wsRef.current = ws;
+      wsRef.current = ws;
+    } catch (error) {
+      isConnectingRef.current = false;
+      console.error('Failed to create WebSocket:', error);
+      // 连接失败时也进行重试
+      reconnectTimeoutRef.current = setTimeout(() => {
+        connect();
+      }, 3000);
+    }
   }, [onMessage, onConnect, onDisconnect]);
 
   const disconnect = useCallback(() => {
+    // 清除重连定时器
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    
+    isConnectingRef.current = false;
+    
     if (wsRef.current) {
-      wsRef.current.close();
+      // 使用正常关闭代码
+      wsRef.current.close(1000, 'Manual disconnect');
       wsRef.current = null;
     }
   }, []);

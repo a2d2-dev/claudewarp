@@ -19,6 +19,8 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const canvasAddonRef = useRef<CanvasAddon | null>(null);
+  const isDisposingRef = useRef(false);
 
   useEffect(() => {
     if (!terminalRef.current) return;
@@ -51,6 +53,10 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     // 加载插件
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(canvasAddon);
+    
+    // 保存插件引用
+    fitAddonRef.current = fitAddon;
+    canvasAddonRef.current = canvasAddon;
 
     // 打开终端
     terminal.open(terminalRef.current);
@@ -58,7 +64,9 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     // 自适应大小
     const resizeTerminal = () => {
       try {
-        fitAddon.fit();
+        if (!isDisposingRef.current && fitAddon && xtermRef.current) {
+          fitAddon.fit();
+        }
       } catch (e) {
         console.error('Terminal resize error:', e);
       }
@@ -77,27 +85,71 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
 
     // 保存引用
     xtermRef.current = terminal;
-    fitAddonRef.current = fitAddon;
 
     return () => {
+      isDisposingRef.current = true;
       window.removeEventListener('resize', resizeTerminal);
-      terminal.dispose();
+      
+      try {
+        // 清理插件
+        if (canvasAddonRef.current) {
+          canvasAddonRef.current.dispose?.();
+          canvasAddonRef.current = null;
+        }
+        
+        if (fitAddonRef.current) {
+          fitAddonRef.current.dispose?.();
+          fitAddonRef.current = null;
+        }
+        
+        // 清理终端
+        if (xtermRef.current) {
+          xtermRef.current.dispose();
+          xtermRef.current = null;
+        }
+      } catch (e) {
+        console.error('Terminal cleanup error:', e);
+      }
     };
   }, [onData]);
 
   // 公开方法给父组件调用
   useImperativeHandle(ref, () => ({
     write: (data: string) => {
-      xtermRef.current?.write(data);
+      if (!isDisposingRef.current && xtermRef.current) {
+        try {
+          xtermRef.current.write(data);
+        } catch (e) {
+          console.error('Terminal write error:', e);
+        }
+      }
     },
     clear: () => {
-      xtermRef.current?.clear();
+      if (!isDisposingRef.current && xtermRef.current) {
+        try {
+          xtermRef.current.clear();
+        } catch (e) {
+          console.error('Terminal clear error:', e);
+        }
+      }
     },
     resize: (cols: number, rows: number) => {
-      xtermRef.current?.resize(cols, rows);
+      if (!isDisposingRef.current && xtermRef.current) {
+        try {
+          xtermRef.current.resize(cols, rows);
+        } catch (e) {
+          console.error('Terminal resize error:', e);
+        }
+      }
     },
     fit: () => {
-      fitAddonRef.current?.fit();
+      if (!isDisposingRef.current && fitAddonRef.current) {
+        try {
+          fitAddonRef.current.fit();
+        } catch (e) {
+          console.error('Terminal fit error:', e);
+        }
+      }
     },
   }));
 
@@ -105,7 +157,9 @@ export const Terminal = forwardRef<TerminalRef, TerminalProps>(({ onData }, ref)
     <div 
       ref={terminalRef} 
       className="flex-1 w-full h-full p-2 md:p-4" 
-      style={{ paddingBottom: window.innerWidth <= 768 ? '90px' : '10px' }}
+      style={{ 
+        paddingBottom: typeof window !== 'undefined' && window.innerWidth <= 768 ? '90px' : '10px' 
+      }}
     />
   );
 });
