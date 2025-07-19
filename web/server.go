@@ -18,6 +18,9 @@ import (
 //go:embed static
 var staticFiles embed.FS
 
+//go:embed frontend/dist
+var reactFiles embed.FS
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
 		return true // 允许所有来源，生产环境需要限制
@@ -89,21 +92,55 @@ func (s *Server) SetOnResize(callback func(cols, rows int)) {
 
 // Start 启动Web服务器
 func (s *Server) Start(host string, port int) {
-	http.HandleFunc("/", s.handleIndex)
+	http.HandleFunc("/", s.handleReactApp)
 	http.HandleFunc("/static/", s.handleStatic)
+	http.HandleFunc("/assets/", s.handleReactAssets)
 	http.HandleFunc("/ws", s.handleWebSocket)
 	http.HandleFunc("/api/messages", s.handleMessages)
 	http.HandleFunc("/api/input", s.handleInputAPI)
 
 	addr := fmt.Sprintf("%s:%d", host, port)
 	log.Printf("🚀 Web服务器启动于 %s", addr)
+	log.Printf("📱 React应用: http://%s", addr)
 	if err := http.ListenAndServe(addr, nil); err != nil {
 		log.Fatalf("无法启动Web服务器: %v", err)
 	}
 }
 
-// handleIndex 处理主页
-func (s *Server) handleIndex(wr http.ResponseWriter, r *http.Request) {
+// handleReactApp 处理React应用
+func (s *Server) handleReactApp(wr http.ResponseWriter, r *http.Request) {
+	// 尝试从React构建目录读取文件
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	if path == "" {
+		path = "index.html"
+	}
+
+	// 首先尝试读取React构建的文件
+	data, err := reactFiles.ReadFile("frontend/dist/" + path)
+	if err == nil {
+		// 设置正确的Content-Type
+		contentType := getContentType(path)
+		wr.Header().Set("Content-Type", contentType)
+		wr.Write(data)
+		return
+	}
+
+	// 如果React文件不存在，且请求的是HTML，返回index.html（SPA路由支持）
+	if strings.HasSuffix(r.URL.Path, "/") || !strings.Contains(path, ".") {
+		data, err := reactFiles.ReadFile("frontend/dist/index.html")
+		if err == nil {
+			wr.Header().Set("Content-Type", "text/html; charset=utf-8")
+			wr.Write(data)
+			return
+		}
+	}
+
+	// 最后尝试原始静态文件（向后兼容）
+	s.handleLegacyIndex(wr, r)
+}
+
+// handleLegacyIndex 处理原始HTML页面（向后兼容）
+func (s *Server) handleLegacyIndex(wr http.ResponseWriter, r *http.Request) {
 	data, err := staticFiles.ReadFile("static/index.html")
 	if err != nil {
 		http.Error(wr, "页面未找到", http.StatusNotFound)
@@ -111,6 +148,55 @@ func (s *Server) handleIndex(wr http.ResponseWriter, r *http.Request) {
 	}
 	wr.Header().Set("Content-Type", "text/html; charset=utf-8")
 	wr.Write(data)
+}
+
+// handleReactAssets 处理React构建的资源文件
+func (s *Server) handleReactAssets(wr http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	data, err := reactFiles.ReadFile("frontend/dist/" + path)
+	if err != nil {
+		http.Error(wr, "文件未找到", http.StatusNotFound)
+		return
+	}
+
+	contentType := getContentType(path)
+	wr.Header().Set("Content-Type", contentType)
+	wr.Write(data)
+}
+
+// getContentType 根据文件扩展名返回Content-Type
+func getContentType(path string) string {
+	ext := filepath.Ext(path)
+	switch ext {
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".css":
+		return "text/css"
+	case ".js":
+		return "application/javascript"
+	case ".json":
+		return "application/json"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".svg":
+		return "image/svg+xml"
+	case ".ico":
+		return "image/x-icon"
+	case ".woff":
+		return "font/woff"
+	case ".woff2":
+		return "font/woff2"
+	case ".ttf":
+		return "font/ttf"
+	case ".eot":
+		return "application/vnd.ms-fontobject"
+	default:
+		return "application/octet-stream"
+	}
 }
 
 // handleStatic 处理静态文件
