@@ -1,12 +1,13 @@
-# ClaudeWarp
+# ClaudeWarp 🚀
 
-[![Go Version](https://img.shields.io/badge/Go-1.23+-blue.svg)](https://golang.org)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Documentation](https://img.shields.io/badge/docs-claudewarp.dev-blue)](https://claudewarp.dev)
+[![CI/CD Pipeline](https://github.com/imneov/claudewarp/actions/workflows/ci.yml/badge.svg)](https://github.com/imneov/claudewarp/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/imneov/claudewarp)](https://goreportcard.com/report/github.com/imneov/claudewarp)
+[![codecov](https://codecov.io/gh/imneov/claudewarp/branch/main/graph/badge.svg)](https://codecov.io/gh/imneov/claudewarp)
+[![Docker Pulls](https://img.shields.io/docker/pulls/imneov/claudewarp)](https://hub.docker.com/r/imneov/claudewarp)
+[![GitHub release](https://img.shields.io/github/release/imneov/claudewarp.svg)](https://github.com/imneov/claudewarp/releases)
+[![License](https://img.shields.io/github/license/imneov/claudewarp)](https://github.com/imneov/claudewarp/blob/main/LICENSE)
 
-> 🚀 Full-featured Claude bridge
-> 
-> ClaudeWarp is an intelligent remote control cockpit that connects Claude with chat platforms, providing real-time collaboration monitoring and multi-platform integration capabilities.
+**Claude 会话劫持器与监控工具** - 通过现代化Web界面实时监控和控制Claude CLI会话的强大工具。
 
 ## ✨ Core Features
 

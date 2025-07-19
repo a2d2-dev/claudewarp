@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TopNavigation } from '@/components/Navigation/TopNavigation';
 import { Terminal, TerminalRef } from '@/components/Terminal/Terminal';
 import { MobileToolbar } from '@/components/Terminal/MobileToolbar';

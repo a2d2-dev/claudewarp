@@ -18,7 +18,7 @@ import (
 //go:embed static
 var staticFiles embed.FS
 
-//go:embed frontend/dist
+//go:embed static/dist
 var reactFiles embed.FS
 
 var upgrader = websocket.Upgrader{
@@ -116,7 +116,7 @@ func (s *Server) handleReactApp(wr http.ResponseWriter, r *http.Request) {
 	}
 
 	// 首先尝试读取React构建的文件
-	data, err := reactFiles.ReadFile("frontend/dist/" + path)
+	data, err := reactFiles.ReadFile("static/dist/" + path)
 	if err == nil {
 		// 设置正确的Content-Type
 		contentType := getContentType(path)
@@ -127,7 +127,7 @@ func (s *Server) handleReactApp(wr http.ResponseWriter, r *http.Request) {
 
 	// 如果React文件不存在，且请求的是HTML，返回index.html（SPA路由支持）
 	if strings.HasSuffix(r.URL.Path, "/") || !strings.Contains(path, ".") {
-		data, err := reactFiles.ReadFile("frontend/dist/index.html")
+		data, err := reactFiles.ReadFile("static/dist/index.html")
 		if err == nil {
 			wr.Header().Set("Content-Type", "text/html; charset=utf-8")
 			wr.Write(data)
@@ -153,7 +153,7 @@ func (s *Server) handleLegacyIndex(wr http.ResponseWriter, r *http.Request) {
 // handleReactAssets 处理React构建的资源文件
 func (s *Server) handleReactAssets(wr http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/")
-	data, err := reactFiles.ReadFile("frontend/dist/" + path)
+	data, err := reactFiles.ReadFile("static/dist/" + path)
 	if err != nil {
 		http.Error(wr, "文件未找到", http.StatusNotFound)
 		return

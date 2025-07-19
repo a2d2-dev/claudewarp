@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/term"
@@ -36,7 +38,18 @@ type ClaudeWarp struct {
 func main() {
 	var port = flag.Int("port", 8080, "Web监控端口")
 	var host = flag.String("host", "localhost", "Web监控主机地址")
+	var healthCheck = flag.Bool("health-check", false, "执行健康检查")
 	flag.Parse()
+
+	// 健康检查模式
+	if *healthCheck {
+		if err := performHealthCheck(*host, *port); err != nil {
+			fmt.Printf("健康检查失败: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("健康检查通过")
+		os.Exit(0)
+	}
 
 	warp := &ClaudeWarp{
 		inputChan:  make(chan web.WebInput, 100),
@@ -341,4 +354,29 @@ func (w *ClaudeWarp) cleanup() {
 		close(w.inputChan)
 		w.inputChan = nil
 	}
+}
+
+// performHealthCheck 执行健康检查
+func performHealthCheck(host string, port int) error {
+	// 构建健康检查URL
+	url := fmt.Sprintf("http://%s:%d/api/health", host, port)
+	
+	// 创建HTTP客户端，设置超时
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+	
+	// 发送GET请求
+	resp, err := client.Get(url)
+	if err != nil {
+		return fmt.Errorf("无法连接到服务: %v", err)
+	}
+	defer resp.Body.Close()
+	
+	// 检查状态码
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("服务返回状态码: %d", resp.StatusCode)
+	}
+	
+	return nil
 }
